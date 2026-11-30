@@ -38,6 +38,10 @@ export interface Message {
   fromRole: Role;
   toUids: string[];
   toNames: string[];
+  ccUids: string[];
+  ccNames: string[];
+  bccUids: string[];
+  bccNames: string[];
   subject: string;
   body: string;
   readBy: string[];
@@ -61,6 +65,8 @@ export interface FileRef {
 export interface Draft {
   id: string;
   to: string;
+  cc: string;
+  bcc: string;
   subject: string;
   body: string;
   attachments: FileRef[];

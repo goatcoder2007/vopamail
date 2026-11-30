@@ -4,7 +4,8 @@ import {
   currentItems,
   flaggedCount,
   resolveRecipients,
-  unreadCount
+  unreadCount,
+  visibleMessages
 } from "./selectors";
 import type { AppState } from "./selectors";
 import type { Assignment, Member, Message, Profile, Submission } from "./types";
@@ -81,6 +82,10 @@ function makeMessage(overrides: Partial<Message> = {}): Message {
     fromRole: "teacher",
     toUids: [student.uid],
     toNames: [student.name],
+    ccUids: [],
+    ccNames: [],
+    bccUids: [],
+    bccNames: [],
     subject: "Reminder",
     body: "Bring your notebook.",
     readBy: [],
@@ -148,6 +153,29 @@ describe("selectors", () => {
     });
     expect(() => resolveRecipients(blocked, "Jordan Lee")).toThrow(/turned off/);
     expect(() => resolveRecipients(blocked, "Teacher")).toThrow();
+  });
+
+  it("hides bcc details from recipients but keeps them for the sender and teacher", () => {
+    const message = makeMessage({
+      fromUid: teacher.uid,
+      toUids: [student.uid, "jordan"],
+      bccUids: ["jordan"],
+      bccNames: ["Jordan Lee"],
+      ccUids: ["jordan"],
+      ccNames: ["Jordan Lee"]
+    });
+
+    expect(visibleMessages([message], student)[0].bccNames).toEqual([]);
+    expect(visibleMessages([message], teacher)[0].bccNames).toEqual(["Jordan Lee"]);
+    expect(visibleMessages([message], { ...teacher, role: "teacher" })[0].ccNames).toEqual(["Jordan Lee"]);
+    const sent = makeMessage({ fromUid: student.uid, bccUids: ["jordan"], bccNames: ["Jordan Lee"] });
+    expect(visibleMessages([sent], student)[0].bccNames).toEqual(["Jordan Lee"]);
+  });
+
+  it("names the field in recipient errors", () => {
+    const state = makeState({ profile: teacher });
+    expect(() => resolveRecipients(state, "", "Cc")).toThrow(/Cc field/);
+    expect(() => resolveRecipients(state, "", "Bcc")).toThrow(/Bcc field/);
   });
 
   it("reports assignment status for teachers and students", () => {

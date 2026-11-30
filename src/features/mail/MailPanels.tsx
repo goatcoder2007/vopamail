@@ -147,6 +147,9 @@ function MessageDetail({ api, item }: { api: AppApi; item: MailItem & { kind: "m
   const inTrash = item.deletedBy.includes(me);
   const starred = item.starredBy.includes(me);
   const to = item.toNames.join(", ") || "class";
+  const cc = (item.ccNames || []).join(", ");
+  const showBcc = (item.fromUid === me || state.profile?.role === "teacher") && Boolean((item.bccNames || []).length);
+  const bcc = showBcc ? (item.bccNames || []).join(", ") : "";
   return (
     <>
       <div className="detail-toolbar">
@@ -176,7 +179,7 @@ function MessageDetail({ api, item }: { api: AppApi; item: MailItem & { kind: "m
         ) : null}
         <div className="message-meta">
           <span className={`avatar${item.fromRole === "teacher" ? " teacher" : ""}`}>{initials(item.fromName || "Unknown")}</span>
-          <span className="meta-copy"><strong>{item.fromName || "Unknown"}</strong><span>{displayEmail(item.fromName || "Unknown")}</span><span>To {to}</span></span>
+          <span className="meta-copy"><strong>{item.fromName || "Unknown"}</strong><span>{displayEmail(item.fromName || "Unknown")}</span><span>To {to}</span>{cc ? <span>Cc {cc}</span> : null}{bcc ? <span>Bcc {bcc}</span> : null}</span>
           <span className="meta-date">{formatFullDate(item.createdAt)}</span>
         </div>
         <ViewedBy api={api} itemType="message" itemId={item.id} authorId={item.fromUid} />
@@ -202,7 +205,7 @@ function DraftDetail({ api, item }: { api: AppApi; item: MailItem & { kind: "dra
         <h1>{item.subject || "(no subject)"}</h1>
         <div className="message-meta">
           <span className="avatar">{initials("Draft")}</span>
-          <span className="meta-copy"><strong>Unsaved draft</strong><span>To {item.to || "no recipient yet"}</span></span>
+          <span className="meta-copy"><strong>Unsaved draft</strong><span>To {item.to || "no recipient yet"}</span>{item.cc ? <span>Cc {item.cc}</span> : null}{item.bcc ? <span>Bcc {item.bcc}</span> : null}</span>
           <span className="meta-date">{formatDate(item.updatedAt)}</span>
         </div>
         <div className="message-body"><Linkify value={item.body || "No message text yet."} /></div>

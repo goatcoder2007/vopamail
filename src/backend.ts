@@ -56,7 +56,7 @@ export interface BackendService {
   getMembers(classCode: string): Promise<Member[]>;
   getSections(): Promise<string[]>;
   getAdminOverview(teacherUid: string): Promise<AdminOverview>;
-  getMessages(classCode: string): Promise<Message[]>;
+  getMessages(classCode: string, viewer?: { uid: string; role: Role } | null): Promise<Message[]>;
   getDrafts(classCode: string, uid: string): Promise<Draft[]>;
   createMessage(classCode: string, message: Omit<Message, "id" | "createdAt">): Promise<Message>;
   updateMessage(
@@ -67,7 +67,7 @@ export interface BackendService {
   deleteMessage(classCode: string, id: string): Promise<void>;
   uploadFile(classCode: string, file: File): Promise<FileRef>;
   createMessageFiles(classCode: string, rows: MessageFileRow[]): Promise<void>;
-  getMessageFiles(classCode: string, messageId: string): Promise<MessageFileRow[]>;
+  getMessageFiles(classCode: string, messageId: string, viewer?: { uid: string; role: Role } | null): Promise<MessageFileRow[]>;
   fileUrl(path: string): Promise<string>;
   saveDraft(classCode: string, uid: string, draft: Omit<Draft, "id"> & { id?: string | null }): Promise<Draft>;
   deleteDraft(classCode: string, uid: string, id: string): Promise<void>;
@@ -116,6 +116,31 @@ const SECTIONS_KEY = "classroomMail.sections.v1";
 
 function demoKey(classCode: string, suffix: string) {
   return DEMO_PREFIX + classCode + "." + suffix;
+}
+
+function withMessageDefaults(message: Message): Message {
+  return {
+    ...message,
+    ccUids: message.ccUids || [],
+    ccNames: message.ccNames || [],
+    bccUids: message.bccUids || [],
+    bccNames: message.bccNames || []
+  };
+}
+
+function withDraftDefaults(draft: Draft): Draft {
+  return { ...draft, cc: draft.cc || "", bcc: draft.bcc || "" };
+}
+
+function maskRecipientIds(message: Message, viewer?: { uid: string; role: Role } | null): Message {
+  const safe = withMessageDefaults(message);
+  if (!viewer || viewer.role === "teacher" || message.fromUid === viewer.uid) return safe;
+  return { ...safe, toUids: safe.toUids.filter((uid) => uid === viewer.uid) };
+}
+
+function maskFileRecipientIds(row: MessageFileRow, viewer?: { uid: string; role: Role } | null): MessageFileRow {
+  if (!viewer || viewer.role === "teacher" || row.from_id === viewer.uid) return row;
+  return { ...row, to_ids: row.to_ids.filter((uid) => uid === viewer.uid) };
 }
 
 function makeId(prefix: string) {
@@ -170,6 +195,10 @@ function seedDemo(classCode: string) {
       fromRole: "student",
       toUids: [teacher.uid],
       toNames: [teacher.name],
+      ccUids: [],
+      ccNames: [],
+      bccUids: [],
+      bccNames: [],
       subject: "Question about Friday's essay",
       body: "Hi Teacher,\n\nI have a question about the essay due Friday. Should the second paragraph include a quote from the article, or is a summary enough?\n\nThank you,\nAva",
       readBy: [teacher.uid],
@@ -187,6 +216,10 @@ function seedDemo(classCode: string) {
       fromRole: "teacher",
       toUids: [ava.uid, jordan.uid, maya.uid],
       toNames: [ava.name, jordan.name, maya.name],
+      ccUids: [],
+      ccNames: [],
+      bccUids: [],
+      bccNames: [],
       subject: "Reminder: bring your notebook",
       body: "Class,\n\nPlease bring your notebook and a pen to class tomorrow. We will be drafting thesis statements, and you will need a clean page for the practice.\n\nSee you then,\nTeacher",
       readBy: [teacher.uid],
@@ -204,6 +237,10 @@ function seedDemo(classCode: string) {
       fromRole: "student",
       toUids: [ava.uid],
       toNames: [ava.name],
+      ccUids: [],
+      ccNames: [],
+      bccUids: [],
+      bccNames: [],
       subject: "Study group after school",
       body: "Hi Ava,\n\nDo you want to review the essay rubric after school today? I think we could finish in about twenty minutes.\n\nJordan",
       readBy: [],
@@ -221,6 +258,10 @@ function seedDemo(classCode: string) {
       fromRole: "student",
       toUids: [teacher.uid],
       toNames: [teacher.name],
+      ccUids: [],
+      ccNames: [],
+      bccUids: [],
+      bccNames: [],
       subject: "Thanks for the feedback",
       body: "Hi Teacher,\n\nThank you for the comments on my draft. I revised the introduction and made the claim more specific.\n\nMaya",
       readBy: [teacher.uid],
@@ -312,8 +353,8 @@ function createDemoBackend(): BackendService {
     return readJson<Member[]>(demoKey(classCode, "members"), []);
   }
 
-  async function getMessages(classCode: string) {
-    return readJson<Message[]>(demoKey(classCode, "messages"), []);
+  async function getMessages(classCode: string, viewer?: { uid: string; role: Role } | null) {
+    return readJson<Message[]>(demoKey(classCode, "messages"), []).map((message) => maskRecipientIds(message, viewer));
   }
 
   async function getClassSettings(classCode: string) {
@@ -410,7 +451,7 @@ function createDemoBackend(): BackendService {
     },
     getMessages,
     async getDrafts(classCode, uid) {
-      return readJson<Draft[]>(demoKey(classCode, "drafts." + uid), []);
+      return readJson<Draft[]>(demoKey(classCode, "drafts." + uid), []).map(withDraftDefaults);
     },
     async getAssignments(classCode) {
       return readJson<Assignment[]>(demoKey(classCode, "assignments"), []);
@@ -568,9 +609,9 @@ function createDemoBackend(): BackendService {
       });
       writeJson(demoKey(classCode, "files"), all);
     },
-    async getMessageFiles(classCode, messageId) {
+    async getMessageFiles(classCode, messageId, viewer) {
       const all = readJson<Record<string, MessageFileRow[]>>(demoKey(classCode, "files"), {});
-      return all[messageId] || [];
+      return (all[messageId] || []).map((row) => maskFileRecipientIds(row, viewer));
     },
     async fileUrl() {
       return "#";
@@ -637,6 +678,10 @@ function mapMessage(row: any): Message {
     fromRole: row.from_role,
     toUids: row.to_ids || [],
     toNames: row.to_names || [],
+    ccUids: row.cc_ids || [],
+    ccNames: row.cc_names || [],
+    bccUids: [],
+    bccNames: [],
     subject: row.subject || "",
     body: row.body || "",
     readBy: row.read_by || [],
@@ -653,6 +698,8 @@ function mapDraft(row: any): Draft {
   return {
     id: row.id,
     to: row.recipient_text || "",
+    cc: row.cc_text || "",
+    bcc: row.bcc_text || "",
     subject: row.subject || "",
     body: row.body || "",
     attachments: row.attachments || [],
@@ -793,14 +840,28 @@ function createSupabaseBackend(): BackendService {
     return ((result.data || []) as any[]).map(mapMember);
   }
 
-  async function getMessages(classCode: string) {
+  async function getMessages(classCode: string, viewer?: { uid: string; role: Role } | null) {
     const result = await client
       .from("messages")
       .select("*")
       .eq("class_code", classCode)
       .order("created_at", { ascending: false });
     if (result.error) throw result.error;
-    return ((result.data || []) as any[]).map(mapMessage);
+    const messages = ((result.data || []) as any[]).map((row) => maskRecipientIds(mapMessage(row), viewer));
+    if (!messages.length) return messages;
+    const bccResult = await client
+      .from("message_bcc")
+      .select("message_id,bcc_ids,bcc_names")
+      .eq("class_code", classCode)
+      .in("message_id", messages.map((message) => message.id));
+    if (bccResult.error) return messages;
+    const byId = new Map(
+      ((bccResult.data || []) as any[]).map((row) => [row.message_id as string, row])
+    );
+    return messages.map((message) => {
+      const row = byId.get(message.id);
+      return row ? { ...message, bccUids: row.bcc_ids || [], bccNames: row.bcc_names || [] } : message;
+    });
   }
 
   async function getClassSettings(classCode: string) {
@@ -1110,6 +1171,8 @@ function createSupabaseBackend(): BackendService {
           from_role: message.fromRole,
           to_ids: message.toUids,
           to_names: message.toNames,
+          cc_ids: message.ccUids || [],
+          cc_names: message.ccNames || [],
           subject: message.subject,
           body: message.body,
           read_by: message.readBy,
@@ -1122,6 +1185,15 @@ function createSupabaseBackend(): BackendService {
         .select()
         .single();
       if (result.error) throw result.error;
+      if (message.bccUids?.length) {
+        const bccResult = await client.from("message_bcc").insert({
+          message_id: result.data.id,
+          class_code: classCode,
+          bcc_ids: message.bccUids,
+          bcc_names: message.bccNames || []
+        });
+        if (bccResult.error) throw bccResult.error;
+      }
       return mapMessage(result.data);
     },
     async uploadFile(classCode, file) {
@@ -1139,14 +1211,14 @@ function createSupabaseBackend(): BackendService {
       const result = await client.from("message_files").insert(rows);
       if (result.error) throw result.error;
     },
-    async getMessageFiles(classCode, messageId) {
+    async getMessageFiles(classCode, messageId, viewer) {
       const result = await client
         .from("message_files")
         .select("*")
         .eq("class_code", classCode)
         .eq("message_id", messageId);
       if (result.error) throw result.error;
-      return (result.data || []) as MessageFileRow[];
+      return ((result.data || []) as MessageFileRow[]).map((row) => maskFileRecipientIds(row, viewer));
     },
     async fileUrl(path) {
       const { data, error } = await client.storage.from("class-files").createSignedUrl(path, 3600);
@@ -1196,6 +1268,8 @@ function createSupabaseBackend(): BackendService {
     async saveDraft(classCode, uid, draft) {
       const payload = {
         recipient_text: draft.to,
+        cc_text: draft.cc || "",
+        bcc_text: draft.bcc || "",
         subject: draft.subject,
         body: draft.body,
         attachments: draft.attachments || []

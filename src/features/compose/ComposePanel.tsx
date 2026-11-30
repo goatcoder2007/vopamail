@@ -1,35 +1,51 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { AppApi } from "../../app-api";
+import type { ComposeState } from "../app/useVopaApp";
 import type { Member } from "../../types";
 import { displayEmail, formatFileSize, normalizeName, scanModeration } from "../../utils";
 import { FileTile, Icon } from "../shared/ui";
 
+type RecipientField = "to" | "cc" | "bcc";
+
 export function ComposePanel({ api }: { api: AppApi }) {
   const { compose, state } = api;
   const fileInput = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
   if (!state.profile) return null;
   const moderation = scanModeration([compose.subject, compose.body].join(" "));
-  const parts = compose.to.split(",");
-  const query = normalizeName(parts[parts.length - 1] || "");
-  const suggestions: Array<{ label: string; title: string }> = [];
   const isTeacher = state.profile.role === "teacher";
-  if (isTeacher && "email all students".startsWith(query)) {
-    suggestions.push({ label: "Email all students (" + state.members.filter((member) => member.role === "student").length + ")", title: "Send one message to every student in this section" });
-  }
-  if (isTeacher && ("/all".startsWith(query) || query === "all")) {
-    suggestions.push({ label: "/all", title: "Send one message to every student in this section" });
-  }
-  const contacts = state.members
-    .filter((member) => member.uid !== state.profile?.uid)
-    .filter((member) => isTeacher || member.role !== "student" || state.settings.studentMessaging !== false)
-    .map((member) => ({ member, rank: recipientRank(member, query) }))
-    .filter((item) => item.rank >= 0)
-    .sort((a, b) => a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower))
-    .slice(0, 6);
-  contacts.forEach((item) => suggestions.push({ label: item.member.name, title: `${displayEmail(item.member.name)} · ${item.member.role}` }));
+
+  const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+  const dragHandlers = {
+    onDragEnter: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current += 1;
+      setDragging(true);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDragging(false);
+    },
+    onDrop: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      if (event.dataTransfer.files.length) void api.actions.addAttachments(event.dataTransfer.files);
+    }
+  };
 
   return (
-    <section id="composePanel" className={`compose-panel${compose.minimized ? " minimized" : ""}`} hidden={!compose.open} aria-label="Compose message">
+    <section id="composePanel" className={`compose-panel${compose.minimized ? " minimized" : ""}${dragging ? " is-dropping" : ""}`} hidden={!compose.open} aria-label="Compose message" {...dragHandlers}>
       <header className="compose-head">
         <h2 id="composeTitle">{compose.title}</h2>
         <div className="compose-head-actions">
@@ -37,29 +53,26 @@ export function ComposePanel({ api }: { api: AppApi }) {
           <button id="closeCompose" className="icon-btn" type="button" aria-label="Close compose" onClick={api.actions.closeComposePanel}><Icon name="close" /></button>
         </div>
       </header>
+      {dragging ? (
+        <div className="drop-overlay" aria-hidden="true">
+          <Icon name="file" className="drop-icon" />
+          <strong>Drop files to attach</strong>
+          <span>Up to 10 MB per file</span>
+        </div>
+      ) : null}
       <form id="composeForm" className="compose-form" onSubmit={(event) => {
         event.preventDefault();
         void api.actions.sendMessage();
       }}>
-        <div className="compose-field compose-field-recipient">
-          <label htmlFor="composeTo">To</label>
-          <input id="composeTo" type="text" placeholder={isTeacher ? "Name, or /all to email all students" : "Classmate name"} autoComplete="off" value={compose.to} onChange={(event) => api.actions.updateCompose({ to: event.target.value })} />
-          <div id="recipientSuggestions" className="recipient-suggestions">
-            {query ? suggestions.length ? suggestions.map((suggestion, index) => (
-              <button type="button" className={`suggestion${suggestion.label.startsWith("/") || suggestion.label.startsWith("Email all") ? " suggestion-all" : ""}`} key={`${suggestion.label}-${index}`} data-suggest={suggestion.label} title={suggestion.title} onClick={() => {
-                const previous = parts.slice(0, -1).filter(Boolean).join(", ");
-                const next = previous ? `${previous}, ${suggestion.label.replace(/^Email all students \(.*\)$/, "All students")}` : suggestion.label.replace(/^Email all students \(.*\)$/, "All students");
-                api.actions.updateCompose({ to: next });
-              }}>{suggestion.label}</button>
-            )) : <span className="suggestion suggestion-empty">No matching person</span> : null}
-          </div>
-        </div>
+        <RecipientRow api={api} id="composeTo" suggestionsId="recipientSuggestions" label="To" field="to" value={compose.to} placeholder={isTeacher ? "Name, or /all to email all students" : "Classmate name"} />
+        <RecipientRow api={api} id="composeCc" suggestionsId="ccSuggestions" label="Cc" field="cc" value={compose.cc} placeholder="Classmate name" />
+        <RecipientRow api={api} id="composeBcc" suggestionsId="bccSuggestions" label="Bcc" field="bcc" value={compose.bcc} placeholder="Classmate name" />
         <div className="compose-field">
           <label htmlFor="composeSubject">Subject</label>
           <input id="composeSubject" type="text" placeholder="What is this about?" value={compose.subject} onChange={(event) => api.actions.updateCompose({ subject: event.target.value })} />
         </div>
         <label className="sr-only" htmlFor="composeBody">Message</label>
-        <textarea id="composeBody" placeholder="Write your message…" value={compose.body} onChange={(event) => api.actions.updateCompose({ body: event.target.value })} />
+        <textarea id="composeBody" placeholder="Write your message… or drop files anywhere in this window" value={compose.body} onChange={(event) => api.actions.updateCompose({ body: event.target.value })} />
         <div id="composeModeration" className="compose-moderation" role="status" aria-live="polite" hidden={!moderation.flagged}>
           Flagged words: {moderation.terms.slice(0, 4).join(", ")}
         </div>
@@ -88,6 +101,52 @@ export function ComposePanel({ api }: { api: AppApi }) {
         </footer>
       </form>
     </section>
+  );
+}
+
+function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder }: {
+  api: AppApi;
+  id: string;
+  suggestionsId: string;
+  label: string;
+  field: RecipientField;
+  value: string;
+  placeholder: string;
+}) {
+  const { state } = api;
+  const parts = value.split(",");
+  const query = normalizeName(parts[parts.length - 1] || "");
+  const isTeacher = state.profile?.role === "teacher";
+  const suggestions: Array<{ label: string; title: string }> = [];
+  if (isTeacher && "email all students".startsWith(query)) {
+    suggestions.push({ label: "Email all students (" + state.members.filter((member) => member.role === "student").length + ")", title: "Send one message to every student in this section" });
+  }
+  if (isTeacher && ("/all".startsWith(query) || query === "all")) {
+    suggestions.push({ label: "/all", title: "Send one message to every student in this section" });
+  }
+  const contacts = state.members
+    .filter((member) => member.uid !== state.profile?.uid)
+    .filter((member) => isTeacher || member.role !== "student" || state.settings.studentMessaging !== false)
+    .map((member) => ({ member, rank: recipientRank(member, query) }))
+    .filter((item) => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower))
+    .slice(0, 6);
+  contacts.forEach((item) => suggestions.push({ label: item.member.name, title: `${displayEmail(item.member.name)} · ${item.member.role}` }));
+
+  return (
+    <div className="compose-field compose-field-recipient">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="text" placeholder={placeholder} autoComplete="off" value={value} onChange={(event) => api.actions.updateCompose({ [field]: event.target.value } as Partial<ComposeState>)} />
+      <div id={suggestionsId} className="recipient-suggestions">
+        {query ? suggestions.length ? suggestions.map((suggestion, index) => (
+          <button type="button" className={`suggestion${suggestion.label.startsWith("/") || suggestion.label.startsWith("Email all") ? " suggestion-all" : ""}`} key={`${suggestion.label}-${index}`} data-suggest={suggestion.label} title={suggestion.title} onClick={() => {
+            const previous = parts.slice(0, -1).filter(Boolean).join(", ");
+            const picked = suggestion.label.replace(/^Email all students \(.*\)$/, "All students");
+            api.actions.updateCompose({ [field]: previous ? `${previous}, ${picked}` : picked } as Partial<ComposeState>);
+          }}>{suggestion.label}</button>
+        )) : <span className="suggestion suggestion-empty">No matching person</span> : null}
+      </div>
+    </div>
   );
 }
 

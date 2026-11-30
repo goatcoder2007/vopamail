@@ -56,6 +56,20 @@ function itemTime(item: MailItem) {
   return "createdAt" in item ? item.createdAt : item.updatedAt || 0;
 }
 
+export function visibleMessages(messages: Message[], profile: Profile | null): Message[] {
+  return messages.map((message) => {
+    const safe: Message = {
+      ...message,
+      ccUids: message.ccUids || [],
+      ccNames: message.ccNames || [],
+      bccUids: message.bccUids || [],
+      bccNames: message.bccNames || []
+    };
+    if (!profile || profile.role === "teacher" || message.fromUid === profile.uid) return safe;
+    return { ...safe, bccUids: [], bccNames: [] };
+  });
+}
+
 export function currentItems(state: AppState): MailItem[] {
   if (!state.profile || state.folder === "roster" || state.folder === "dashboard") return [];
   const me = state.profile.uid;
@@ -84,8 +98,8 @@ export function currentItems(state: AppState): MailItem[] {
     items = items.filter((item) => {
       const haystack =
         item.kind === "draft"
-          ? [item.to, item.subject, item.body].join(" ").toLowerCase()
-          : [item.fromName, (item.toNames || []).join(" "), item.subject, item.body].join(" ").toLowerCase();
+          ? [item.to, item.cc, item.bcc, item.subject, item.body].join(" ").toLowerCase()
+          : [item.fromName, (item.toNames || []).join(" "), (item.ccNames || []).join(" "), (item.bccNames || []).join(" "), item.subject, item.body].join(" ").toLowerCase();
       return haystack.includes(query);
     });
   }
@@ -115,9 +129,9 @@ export function flaggedCount(state: AppState) {
   ).length;
 }
 
-export function resolveRecipients(state: AppState, text: string): Member[] {
+export function resolveRecipients(state: AppState, text: string, field = "To"): Member[] {
   const parts = String(text || "").split(",").map((part) => part.trim()).filter(Boolean);
-  if (!parts.length) throw new Error("Add at least one classmate in the To field.");
+  if (!parts.length) throw new Error("Add at least one classmate in the " + field + " field.");
   const resolved: Member[] = [];
   const seen: Record<string, boolean> = {};
   const add = (member: Member) => {

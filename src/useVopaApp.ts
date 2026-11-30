@@ -17,13 +17,13 @@ import {
   mySubmission,
   resolveRecipients,
   unseenAnnouncementCount,
-  unreadCount
+  unreadCount,
+  visibleMessages
 } from "./selectors";
 import type { AppState } from "./selectors";
 import {
   clearSession,
   DEFAULT_SETTINGS,
-  formatFullDate,
   friendlyError,
   isAllowedFileType,
   makeImageThumb,
@@ -59,6 +59,8 @@ export interface ComposeState {
   draftId: string | null;
   title: string;
   to: string;
+  cc: string;
+  bcc: string;
   subject: string;
   body: string;
   attachments: FileRef[];
@@ -129,6 +131,8 @@ const initialCompose: ComposeState = {
   draftId: null,
   title: "New message",
   to: "",
+  cc: "",
+  bcc: "",
   subject: "",
   body: "",
   attachments: [],
@@ -239,7 +243,7 @@ export function useVopaApp() {
       const current = stateRef.current;
       if (!messageId || !current.profile || !backendRef.current) return;
       try {
-        const files = await backendRef.current.getMessageFiles(current.profile.classCode, messageId);
+        const files = await backendRef.current.getMessageFiles(current.profile.classCode, messageId, current.profile);
         const after = stateRef.current;
         if (after.openId !== messageId || after.openKind !== "message") return;
         patch({ messageFiles: files });
@@ -270,6 +274,8 @@ export function useVopaApp() {
         draftId: options.draftId || null,
         title: options.title || "New message",
         to: options.to || "",
+        cc: options.cc || "",
+        bcc: options.bcc || "",
         subject: options.subject || "",
         body: options.body || "",
         attachments: (options.attachments || []).map((file) => ({ ...file })),
@@ -293,7 +299,7 @@ export function useVopaApp() {
       const [members, messages, drafts, settings, assignments, submissions, submissionFiles, announcements, itemViews] =
         await Promise.all([
           backend.getMembers(code),
-          backend.getMessages(code),
+          backend.getMessages(code, current.profile),
           backend.getDrafts(code, uid),
           backend.getClassSettings(code).catch(() => DEFAULT_SETTINGS),
           backend.getAssignments(code).catch(() => [] as Assignment[]),
@@ -305,9 +311,10 @@ export function useVopaApp() {
           }),
           backend.getItemViews(code).catch(() => [] as ItemView[])
         ]);
+      const visible = visibleMessages(messages, current.profile);
       patch({
         members,
-        messages,
+        messages: visible,
         drafts,
         settings: settings || DEFAULT_SETTINGS,
         assignments,
@@ -320,7 +327,7 @@ export function useVopaApp() {
         offlineSavedAt: null
       });
       saveSnapshot(uid, code, {
-        members, messages, drafts, settings: settings || DEFAULT_SETTINGS, assignments, submissions, submissionFiles, announcements, itemViews, adminOverview: stateRef.current.adminOverview
+        members, messages: visible, drafts, settings: settings || DEFAULT_SETTINGS, assignments, submissions, submissionFiles, announcements, itemViews, adminOverview: stateRef.current.adminOverview
       });
       ensureSelection();
       const after = stateRef.current;
@@ -345,7 +352,7 @@ export function useVopaApp() {
       if (isOfflineError(error) && current.profile) {
         const snap = readSnapshot(current.profile.uid, current.profile.classCode);
         if (snap) {
-          patch({ ...snap.data, loading: false, offline: true, offlineSavedAt: snap.savedAt });
+          patch({ ...snap.data, messages: visibleMessages(snap.data.messages, current.profile), loading: false, offline: true, offlineSavedAt: snap.savedAt });
           ensureSelection();
           showToast("Offline. Showing saved data.", "info");
           return;
@@ -569,17 +576,18 @@ export function useVopaApp() {
       const message = findMessage(id);
       if (!message || !stateRef.current.profile) return;
       const me = stateRef.current.profile.uid;
-      const recipient = message.fromUid === me ? message.toNames[0] || "" : message.fromName;
+      const myName = stateRef.current.profile.name;
+      const original = message.fromUid === me
+        ? [...(message.toNames || []), ...(message.ccNames || [])]
+        : [message.fromName, ...(message.ccNames || [])];
+      const recipient = original.find((name) => name !== myName) || "";
+      const cc = original.filter((name) => name !== recipient && name !== myName).join(", ");
       const subject = /^re:/i.test(message.subject) ? message.subject : "Re: " + (message.subject || "your message");
-      const quoted = String(message.body || "")
-        .split("\n")
-        .slice(0, 6)
-        .map((line) => "> " + line)
-        .join("\n");
       openCompose({
         to: recipient,
+        cc,
         subject,
-        body: "\n\nOn " + formatFullDate(message.createdAt) + ", " + message.fromName + " wrote:\n" + quoted
+        body: ""
       });
     },
     [findMessage, openCompose]
@@ -593,6 +601,8 @@ export function useVopaApp() {
         draftId: draft.id,
         title: "Edit draft",
         to: draft.to,
+        cc: draft.cc || "",
+        bcc: draft.bcc || "",
         subject: draft.subject,
         body: draft.body,
         attachments: draft.attachments || []
@@ -658,7 +668,7 @@ export function useVopaApp() {
       const draft = composeRef.current;
       const backend = backendRef.current;
       if (!current.profile || !backend || draft.saving) return;
-      if (!draft.to.trim() && !draft.subject.trim() && !draft.body.trim() && !draft.attachments.length && !draft.draftId) {
+      if (!draft.to.trim() && !draft.cc.trim() && !draft.bcc.trim() && !draft.subject.trim() && !draft.body.trim() && !draft.attachments.length && !draft.draftId) {
         return;
       }
       patchCompose({ saving: true });
@@ -666,6 +676,8 @@ export function useVopaApp() {
         const saved = await backend.saveDraft(current.profile.classCode, current.profile.uid, {
           id: draft.draftId,
           to: draft.to,
+          cc: draft.cc,
+          bcc: draft.bcc,
           subject: draft.subject,
           body: draft.body,
           attachments: draft.attachments
@@ -693,7 +705,7 @@ export function useVopaApp() {
   const closeComposePanel = useCallback(() => {
     const draft = composeRef.current;
     const hasContent = Boolean(
-      draft.to.trim() || draft.subject.trim() || draft.body.trim() || draft.attachments.length
+      draft.to.trim() || draft.cc.trim() || draft.bcc.trim() || draft.subject.trim() || draft.body.trim() || draft.attachments.length
     );
     if (hasContent && !window.confirm("Discard this unsaved message?")) return;
     resetCompose();
@@ -703,7 +715,7 @@ export function useVopaApp() {
     const current = stateRef.current;
     const draft = composeRef.current;
     const hasContent = Boolean(
-      draft.to.trim() || draft.subject.trim() || draft.body.trim() || draft.attachments.length
+      draft.to.trim() || draft.cc.trim() || draft.bcc.trim() || draft.subject.trim() || draft.body.trim() || draft.attachments.length
     );
     if (!hasContent && !draft.draftId) {
       resetCompose();
@@ -729,6 +741,8 @@ export function useVopaApp() {
     const backend = backendRef.current;
     if (!current.profile || !backend) return;
     const to = draft.to.trim();
+    const ccText = draft.cc.trim();
+    const bccText = draft.bcc.trim();
     const body = draft.body.trim();
     if (!to) {
       patchCompose({ error: "Add at least one classmate in the To field." });
@@ -738,15 +752,34 @@ export function useVopaApp() {
       patchCompose({ error: "Write a short message before sending." });
       return;
     }
-    let recipients: Member[];
+    let toRecipients: Member[];
+    let ccRecipients: Member[] = [];
+    let bccRecipients: Member[] = [];
     try {
-      recipients = resolveRecipients(current, to);
+      toRecipients = resolveRecipients(current, to);
+      if (ccText) ccRecipients = resolveRecipients(current, ccText, "Cc");
+      if (bccText) bccRecipients = resolveRecipients(current, bccText, "Bcc");
     } catch (error) {
       patchCompose({ error: friendlyError(error) });
       return;
     }
-    const emailAll = ["/all", "all students", "all"].includes(normalizeName(to));
-    const toNames = emailAll ? ["All students"] : recipients.map((member) => member.name);
+    const seen = new Set<string>();
+    const unique = (list: Member[]) =>
+      list.filter((member) => {
+        if (seen.has(member.uid)) return false;
+        seen.add(member.uid);
+        return true;
+      });
+    toRecipients = unique(toRecipients);
+    ccRecipients = unique(ccRecipients);
+    bccRecipients = unique(bccRecipients);
+    const allRecipients = [...toRecipients, ...ccRecipients, ...bccRecipients];
+    const isAll = (value: string) => ["/all", "all students", "all"].includes(normalizeName(value));
+    const displayNames = (list: Member[], value: string) =>
+      value && isAll(value) ? ["All students"] : list.map((member) => member.name);
+    const toNames = displayNames(toRecipients, to);
+    const ccNames = displayNames(ccRecipients, ccText);
+    const bccNames = displayNames(bccRecipients, bccText);
     const moderationText = [draft.subject.trim(), body].join(" ");
     const moderation = scanModeration(moderationText);
     if (moderation.flagged) {
@@ -763,8 +796,12 @@ export function useVopaApp() {
         fromUid: current.profile.uid,
         fromName: current.profile.name,
         fromRole: current.profile.role,
-        toUids: recipients.map((member) => member.uid),
+        toUids: allRecipients.map((member) => member.uid),
         toNames,
+        ccUids: ccRecipients.map((member) => member.uid),
+        ccNames,
+        bccUids: bccRecipients.map((member) => member.uid),
+        bccNames,
         subject: draft.subject.trim() || "(no subject)",
         body,
         readBy: [current.profile.uid],
@@ -794,7 +831,7 @@ export function useVopaApp() {
           message_id: created.id,
           class_code: current.profile!.classCode,
           from_id: current.profile!.uid,
-          to_ids: recipients.map((member) => member.uid),
+          to_ids: allRecipients.map((member) => member.uid),
           file_name: file.name,
           storage_path: file.path,
           size_bytes: file.size,
@@ -1364,7 +1401,7 @@ export function useVopaApp() {
         } else {
           const snap = readSnapshot(saved.uid, saved.classCode);
           if (snap && !navigator.onLine) {
-            patch({ profile: saved, ...snap.data, offline: true, offlineSavedAt: snap.savedAt });
+            patch({ profile: saved, ...snap.data, messages: visibleMessages(snap.data.messages, saved), offline: true, offlineSavedAt: snap.savedAt });
             applyRoute({ ...parseRoute(window.location.pathname, window.location.search), sectionCode: saved.classCode });
           } else {
             showAuth();
@@ -1375,7 +1412,7 @@ export function useVopaApp() {
         if (cancelled) return;
         const snap = readSnapshot(saved.uid, saved.classCode);
         if (snap) {
-          patch({ profile: saved, ...snap.data, offline: true, offlineSavedAt: snap.savedAt });
+          patch({ profile: saved, ...snap.data, messages: visibleMessages(snap.data.messages, saved), offline: true, offlineSavedAt: snap.savedAt });
           applyRoute({ ...parseRoute(window.location.pathname, window.location.search), sectionCode: saved.classCode });
         } else {
           showAuth();

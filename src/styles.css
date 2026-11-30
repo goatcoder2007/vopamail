@@ -1784,6 +1784,42 @@ body.demo-banner-visible .app-shell {
   animation: compose-in 180ms ease-out;
 }
 
+.compose-panel.is-dropping {
+  border-color: var(--brand);
+  box-shadow: 0 -6px 30px rgba(36, 71, 200, 0.24), inset 0 0 0 1px var(--brand);
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 52px 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px;
+  border: 2px dashed var(--brand);
+  border-radius: 12px;
+  background: rgba(244, 247, 255, 0.94);
+  color: var(--brand-dark);
+  pointer-events: none;
+}
+
+.drop-overlay strong {
+  font-size: 0.9375rem;
+}
+
+.drop-overlay span {
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
+
+.drop-icon {
+  width: 30px;
+  height: 30px;
+}
+
 @keyframes compose-in {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1826,6 +1862,7 @@ body.demo-banner-visible .app-shell {
   flex-direction: column;
   min-height: 0;
   padding: 4px 18px 18px;
+  overflow-y: auto;
 }
 
 .compose-panel.minimized .compose-form {
