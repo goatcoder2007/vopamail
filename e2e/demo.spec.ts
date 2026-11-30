@@ -54,6 +54,26 @@ test("student can sign in, open a message, and send a new one", async ({ page })
   await expect(page.getByRole("button", { name: /Smoke test/ }).first()).toBeVisible();
 });
 
+test("student can set and remove a profile photo", async ({ page }) => {
+  await signIn(page, { name: "Jordan Lee", password: "student123" });
+
+  await expect(page.locator("#userAvatar img")).toHaveCount(0);
+  await page.locator("#userAvatar").click();
+  await expect(page.locator("#avatarPicker")).toBeVisible();
+  await page.locator("#avatarInput").setInputFiles({
+    name: "avatar.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64")
+  });
+  await expect(page.locator("#userAvatar img")).toHaveAttribute("src", /^data:image\/jpeg/);
+  await expect(page.locator(".message-row .avatar img").first()).toBeVisible();
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+
+  await page.locator("#userAvatar").click();
+  await page.locator("#avatarRemoveBtn").click();
+  await expect(page.locator("#userAvatar img")).toHaveCount(0);
+});
+
 test("teacher dashboard, roster, and assignments load", async ({ page }) => {
   await signIn(page, { name: "Teacher", password: "teacher123", teacher: true });
   await expect(page.locator("#sectionSwitcher")).toHaveCount(0);
@@ -75,7 +95,7 @@ test("supports deep links and browser history", async ({ page }) => {
 
   await page.goto("/mail/inbox/item/demo-message-2?demo=1");
   await expect(page.getByRole("heading", { name: "Reminder: bring your notebook" })).toBeVisible();
-  expect(await page.locator("#sidebar img").evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  expect(await page.locator("#sidebar .school-mark img").evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
   await page.goBack();
   await expect(page).toHaveURL(/\/mail\/inbox\?demo=1/);

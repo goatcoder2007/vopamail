@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import type { AppApi } from "../../app-api";
 import type { FileRef, MessageFileRow } from "../../types";
-import { fileExt, fileKind } from "../../utils";
+import { fileExt, fileKind, initials } from "../../utils";
 
 export function Sprite() {
   return (
@@ -57,6 +57,36 @@ export function Linkify({ value }: { value: string }) {
       })}
     </>
   );
+}
+
+export function Avatar({
+  name,
+  url,
+  className = "",
+  label,
+  id,
+  title,
+  ariaLabel,
+  onClick
+}: {
+  name: string;
+  url?: string | null;
+  className?: string;
+  label?: string;
+  id?: string;
+  title?: string;
+  ariaLabel?: string;
+  onClick?: () => void;
+}) {
+  const content = url ? <img className="avatar-img" src={url} alt="" /> : label || initials(name);
+  if (onClick) {
+    return (
+      <button id={id} type="button" className={className} title={title} aria-label={ariaLabel || title} onClick={onClick}>
+        {content}
+      </button>
+    );
+  }
+  return <span id={id} className={className} title={title}>{content}</span>;
 }
 
 export function FileTile({

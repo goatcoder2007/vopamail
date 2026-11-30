@@ -22,6 +22,7 @@ export interface Profile {
   name: string;
   nameLower: string;
   role: Role;
+  avatarUrl?: string | null;
 }
 
 export interface Member {
@@ -29,6 +30,7 @@ export interface Member {
   name: string;
   nameLower: string;
   role: Role;
+  avatarUrl?: string | null;
 }
 
 export interface Message {

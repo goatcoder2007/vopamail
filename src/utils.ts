@@ -309,6 +309,53 @@ export function makeImageThumb(file: File): Promise<string | null> {
   });
 }
 
+export function makeAvatarDataUrl(file: File): Promise<string> {
+  const type = String(file.type || "").toLowerCase();
+  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(type)) {
+    return Promise.reject(new Error("Choose a PNG, JPG, WEBP, or GIF image."));
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return Promise.reject(new Error("Choose an image smaller than 5 MB."));
+  }
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const size = 160;
+        const side = Math.min(image.naturalWidth, image.naturalHeight);
+        if (!side) throw new Error("That image could not be opened.");
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("This browser cannot resize photos.");
+        context.drawImage(
+          image,
+          (image.naturalWidth - side) / 2,
+          (image.naturalHeight - side) / 2,
+          side,
+          side,
+          0,
+          0,
+          size,
+          size
+        );
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        reject(error);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That image could not be opened."));
+    };
+    image.src = url;
+  });
+}
+
 export function readTextPreview(file: File): Promise<string | null> {
   if (fileKind(file) !== "text" || typeof file.text !== "function") return Promise.resolve(null);
   return file

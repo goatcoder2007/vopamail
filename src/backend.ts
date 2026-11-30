@@ -50,6 +50,7 @@ export interface BackendService {
   signIn(input: SignInInput): Promise<Profile>;
   createStudent(input: StudentInput): Promise<void>;
   updateStudent(input: UpdateStudentInput): Promise<void>;
+  updateAvatar(input: { classCode: string; uid: string; dataUrl: string | null }): Promise<void>;
   resetStudentPassword(input: { classCode: string; studentId: string; password: string }): Promise<void>;
   verifySession(profile: Profile): Promise<boolean>;
   signOut(): Promise<void>;
@@ -163,19 +164,25 @@ function deleteDemoItemViews(classCode: string, itemType: string, itemId: string
   writeJson(demoKey(classCode, "itemViews"), views);
 }
 
+function demoAvatar(background: string, shirt: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${background}"/><circle cx="32" cy="25" r="12" fill="#f2c9a0"/><path d="M8 64c2-14 11-21 24-21s22 7 24 21" fill="${shirt}"/></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
 function seedDemo(classCode: string) {
   if (localStorage.getItem(demoKey(classCode, "seeded"))) return;
   const names = [
-    { name: "Teacher", role: "teacher" as Role },
-    { name: "Ava Chen", role: "student" as Role },
-    { name: "Jordan Lee", role: "student" as Role },
-    { name: "Maya Patel", role: "student" as Role }
+    { name: "Teacher", role: "teacher" as Role, avatar: demoAvatar("#fff3bf", "#2447c8") },
+    { name: "Ava Chen", role: "student" as Role, avatar: demoAvatar("#e6ebff", "#f2b705") },
+    { name: "Jordan Lee", role: "student" as Role, avatar: "" },
+    { name: "Maya Patel", role: "student" as Role, avatar: "" }
   ];
   const members: Member[] = names.map((item) => ({
     uid: demoUid(classCode, item.name, item.role),
     name: item.name,
     nameLower: normalizeName(item.name),
-    role: item.role
+    role: item.role,
+    avatarUrl: item.avatar || null
   }));
   const passwords: Record<string, string> = {};
   members.forEach((member) => {
@@ -349,6 +356,14 @@ function createDemoBackend(): BackendService {
     writeJson(demoKey(input.classCode, "members"), members);
   }
 
+  async function updateAvatar(input: { classCode: string; uid: string; dataUrl: string | null }) {
+    const members = readJson<Member[]>(demoKey(input.classCode, "members"), []);
+    const member = members.find((item) => item.uid === input.uid);
+    if (!member) throw new Error("Your profile is not in this class.");
+    member.avatarUrl = input.dataUrl;
+    writeJson(demoKey(input.classCode, "members"), members);
+  }
+
   async function getMembers(classCode: string) {
     return readJson<Member[]>(demoKey(classCode, "members"), []);
   }
@@ -400,7 +415,8 @@ function createDemoBackend(): BackendService {
         classCode: input.classCode,
         name: member.name,
         nameLower: member.nameLower,
-        role: member.role
+        role: member.role,
+        avatarUrl: member.avatarUrl || null
       };
     },
     async createStudent(input) {
@@ -421,6 +437,7 @@ function createDemoBackend(): BackendService {
       writeJson(demoKey(input.classCode, "passwords"), passwords);
     },
     updateStudent,
+    updateAvatar,
     async resetStudentPassword(input) {
       await updateStudent({ classCode: input.classCode, studentId: input.studentId, name: "", password: input.password });
     },
@@ -667,7 +684,7 @@ function createDemoBackend(): BackendService {
 }
 
 function mapMember(row: any): Member {
-  return { uid: row.id, name: row.name, nameLower: row.name_lower, role: row.role };
+  return { uid: row.id, name: row.name, nameLower: row.name_lower, role: row.role, avatarUrl: row.avatar_url || null };
 }
 
 function mapMessage(row: any): Message {
@@ -816,7 +833,8 @@ function createSupabaseBackend(): BackendService {
       class_code: profile.classCode,
       name: profile.name,
       name_lower: normalizeName(profile.name),
-      role: profile.role
+      role: profile.role,
+      avatar_url: profile.avatarUrl || null
     });
     if (inserted.error) throw inserted.error;
   }
@@ -830,7 +848,8 @@ function createSupabaseBackend(): BackendService {
       classCode: result.data.class_code,
       name: result.data.name,
       nameLower: result.data.name_lower,
-      role: result.data.role
+      role: result.data.role,
+      avatarUrl: result.data.avatar_url || null
     };
   }
 
@@ -980,6 +999,14 @@ function createSupabaseBackend(): BackendService {
     },
     async resetStudentPassword(input) {
       await this.updateStudent({ ...input, name: "" });
+    },
+    async updateAvatar(input) {
+      const result = await client
+        .from("members")
+        .update({ avatar_url: input.dataUrl })
+        .eq("id", input.uid)
+        .eq("class_code", input.classCode);
+      if (result.error) throw result.error;
     },
     async verifySession(profile) {
       const result = await client.auth.getSession();

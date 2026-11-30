@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { AppApi } from "../../app-api";
-import { displayEmail, initials } from "../../utils";
-import { EmptyState } from "../shared/ui";
+import { displayEmail } from "../../utils";
+import { Avatar, EmptyState } from "../shared/ui";
 
 export function ClassmatesList({ api }: { api: AppApi }) {
   const students = api.derived.classmates;
@@ -18,7 +18,7 @@ export function ClassmatesList({ api }: { api: AppApi }) {
     <>
       {students.map((student) => (
         <button type="button" key={student.uid} className={`roster-row${student.uid === api.state.selectedClassmateId ? " active" : ""}`} data-action="select-classmate" data-id={student.uid}>
-          <span className="avatar">{initials(student.name)}</span>
+          <Avatar name={student.name} url={student.avatarUrl} className="avatar" />
           <span className="roster-copy"><strong>{student.name}</strong><small>{displayEmail(student.name)}</small></span>
         </button>
       ))}
@@ -34,7 +34,7 @@ export function ClassmateDetail({ api }: { api: AppApi }) {
       <div className="detail-toolbar"><span className="toolbar-title">Classmate</span></div>
       <div className="detail-wrap">
         <div className="classmate-card">
-          <span className="avatar large">{initials(student.name)}</span>
+          <Avatar name={student.name} url={student.avatarUrl} className="avatar large" />
           <h1>{student.name}</h1>
           <p className="classmate-email">{displayEmail(student.name)}</p>
           <p className="classmate-meta">{api.state.profile?.classCode} • student</p>
@@ -57,7 +57,7 @@ export function RosterList({ api }: { api: AppApi }) {
     <>
       {students.map((student) => (
         <button type="button" key={student.uid} className={`roster-row${student.uid === api.state.selectedStudentId ? " active" : ""}`} data-action="select-student" data-id={student.uid}>
-          <span className="avatar">{initials(student.name)}</span>
+          <Avatar name={student.name} url={student.avatarUrl} className="avatar" />
           <span className="roster-copy"><strong>{student.name}</strong><small>{displayEmail(student.name)}</small></span>
         </button>
       ))}

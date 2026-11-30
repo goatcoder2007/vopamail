@@ -3,11 +3,11 @@ import type { FormEvent } from "react";
 import type { AppApi } from "../../app-api";
 import { FOLDER_LABELS } from "../../constants";
 import type { MailItem } from "../../types";
-import { createSnippet, displayEmail, fileExt, fileKind, formatDate, formatFileSize, formatFullDate, initials, toMs } from "../../utils";
+import { createSnippet, displayEmail, fileExt, fileKind, formatDate, formatFileSize, formatFullDate, toMs } from "../../utils";
 import { AdminDetail, AdminList } from "../admin/AdminPanels";
 import { ClassmateDetail, ClassmatesList, RosterDetail, RosterList } from "../people/PeoplePanels";
 import { plural } from "../shared/format";
-import { EmptyState, FileTile, Icon, Linkify, SkeletonList, ViewedBy } from "../shared/ui";
+import { Avatar, EmptyState, FileTile, Icon, Linkify, SkeletonList, ViewedBy } from "../shared/ui";
 import { AnnouncementDetail, AnnouncementsList, AssignmentDetail, AssignmentsList } from "../work/WorkPanels";
 
 export function ListPane({ api }: { api: AppApi }) {
@@ -178,7 +178,7 @@ function MessageDetail({ api, item }: { api: AppApi; item: MailItem & { kind: "m
           <div className="moderation-note"><Icon name="alert" /><span><strong>Flagged for review.</strong> {item.flaggedTerms?.length ? `Detected: ${item.flaggedTerms.slice(0, 4).join(", ")}` : "Potentially inappropriate language detected."}</span></div>
         ) : null}
         <div className="message-meta">
-          <span className={`avatar${item.fromRole === "teacher" ? " teacher" : ""}`}>{initials(item.fromName || "Unknown")}</span>
+          <Avatar name={item.fromName || "Unknown"} url={api.state.members.find((member) => member.uid === item.fromUid)?.avatarUrl} className={`avatar${item.fromRole === "teacher" ? " teacher" : ""}`} />
           <span className="meta-copy"><strong>{item.fromName || "Unknown"}</strong><span>{displayEmail(item.fromName || "Unknown")}</span><span>To {to}</span>{cc ? <span>Cc {cc}</span> : null}{bcc ? <span>Bcc {bcc}</span> : null}</span>
           <span className="meta-date">{formatFullDate(item.createdAt)}</span>
         </div>
@@ -204,7 +204,7 @@ function DraftDetail({ api, item }: { api: AppApi; item: MailItem & { kind: "dra
       <div className="detail-wrap">
         <h1>{item.subject || "(no subject)"}</h1>
         <div className="message-meta">
-          <span className="avatar">{initials("Draft")}</span>
+          <Avatar name="Draft" className="avatar" label="D" />
           <span className="meta-copy"><strong>Unsaved draft</strong><span>To {item.to || "no recipient yet"}</span>{item.cc ? <span>Cc {item.cc}</span> : null}{item.bcc ? <span>Bcc {item.bcc}</span> : null}</span>
           <span className="meta-date">{formatDate(item.updatedAt)}</span>
         </div>
@@ -287,6 +287,7 @@ function MailItemList({ api }: { api: AppApi }) {
         const unread = item.kind === "message" && item.toUids.includes(me) && !item.readBy.includes(me);
         const starred = item.kind === "message" && item.starredBy.includes(me);
         const avatarName = item.kind === "draft" ? "Draft" : item.fromName;
+        const avatarUrl = item.kind === "message" ? state.members.find((member) => member.uid === item.fromUid)?.avatarUrl : null;
         const lineOne = item.kind === "draft" ? "Draft" : state.folder === "sent" || (state.folder === "all" && item.fromUid === me) ? `To: ${item.toNames.join(", ")}` : item.fromName;
         const flagged = item.kind === "message" && item.moderationStatus === "flagged";
         const subject = item.subject || "(no subject)";
@@ -299,7 +300,7 @@ function MailItemList({ api }: { api: AppApi }) {
               <button type="button" className={`star-btn${starred ? " active" : ""}`} data-action="star" data-id={item.id} aria-label={starred ? "Remove star" : "Star message"}><Icon name="star" className="icon icon-sm" /></button>
             )}
             <button type="button" className="row-main" data-action="open" data-kind={item.kind} data-id={item.id} onClick={() => api.actions.selectItem({ id: item.id, kind: item.kind })}>
-              <span className={`avatar${item.kind === "message" && item.fromRole === "teacher" ? " teacher" : ""}`}>{initials(avatarName)}</span>
+              <Avatar name={avatarName} url={avatarUrl} className={`avatar${item.kind === "message" && item.fromRole === "teacher" ? " teacher" : ""}`} label={item.kind === "draft" ? "D" : undefined} />
               <span className="row-body">
                 <span className="row-top"><strong>{lineOne}</strong><time>{formatDate(toMs(createdAt))}</time></span>
                 <span className="row-subject">

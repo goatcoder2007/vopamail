@@ -4,6 +4,7 @@ import { createBackend, hasKeys } from "./backend";
 import type { BackendService } from "./backend";
 import { TEACHER_FOLDERS } from "./constants";
 import { clearSnapshot, isOfflineError, readSnapshot, saveSnapshot } from "./offlineSnapshot";
+import type { OfflineSnapshot } from "./offlineSnapshot";
 import { parseRoute } from "./routing";
 import type { AppRoute } from "./routing";
 import {
@@ -26,6 +27,7 @@ import {
   DEFAULT_SETTINGS,
   friendlyError,
   isAllowedFileType,
+  makeAvatarDataUrl,
   makeImageThumb,
   MAX_FILE_SIZE,
   normalizeName,
@@ -138,6 +140,21 @@ const initialCompose: ComposeState = {
   attachments: [],
   error: ""
 };
+
+function snapshotData(state: AppState): OfflineSnapshot["data"] {
+  return {
+    members: state.members,
+    messages: state.messages,
+    drafts: state.drafts,
+    settings: state.settings,
+    assignments: state.assignments,
+    submissions: state.submissions,
+    submissionFiles: state.submissionFiles,
+    announcements: state.announcements,
+    itemViews: state.itemViews,
+    adminOverview: state.adminOverview
+  };
+}
 
 export function useVopaApp() {
   const [state, setState] = useState<AppState>(initialState);
@@ -326,9 +343,7 @@ export function useVopaApp() {
         offline: false,
         offlineSavedAt: null
       });
-      saveSnapshot(uid, code, {
-        members, messages: visible, drafts, settings: settings || DEFAULT_SETTINGS, assignments, submissions, submissionFiles, announcements, itemViews, adminOverview: stateRef.current.adminOverview
-      });
+      saveSnapshot(uid, code, snapshotData(stateRef.current));
       ensureSelection();
       const after = stateRef.current;
       if (after.folder === "assignments" && after.selectedAssignmentId) {
@@ -655,6 +670,32 @@ export function useVopaApp() {
       }
     },
     [showToast, patchCompose]
+  );
+
+  const updateAvatar = useCallback(
+    async (file: File | null) => {
+      const current = stateRef.current;
+      if (!current.profile || !backendRef.current) return;
+      try {
+        const dataUrl = file ? await makeAvatarDataUrl(file) : null;
+        await backendRef.current.updateAvatar({
+          classCode: current.profile.classCode,
+          uid: current.profile.uid,
+          dataUrl
+        });
+        patch((s) => ({
+          profile: s.profile ? { ...s.profile, avatarUrl: dataUrl } : s.profile,
+          members: s.members.map((member) => member.uid === s.profile?.uid ? { ...member, avatarUrl: dataUrl } : member)
+        }));
+        const next = stateRef.current.profile;
+        if (next) saveSession(next);
+        saveSnapshot(current.profile.uid, current.profile.classCode, snapshotData(stateRef.current));
+        showToast(file ? "Profile photo updated" : "Profile photo removed");
+      } catch (error) {
+        showToast(friendlyError(error), "error");
+      }
+    },
+    [patch, showToast]
   );
 
   const removeAttachment = useCallback(
@@ -1509,6 +1550,7 @@ export function useVopaApp() {
       saveDraft,
       sendMessage,
       updateCompose: (partial: Partial<ComposeState>) => patchCompose(partial),
+      updateAvatar,
       addAttachments,
       removeAttachment,
       selectItem,

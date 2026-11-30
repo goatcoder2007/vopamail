@@ -1,5 +1,5 @@
 export { AlertOverlay, FileLightbox } from "./features/shared/Overlays";
-export { EmptyState, FileTile, Icon, Linkify, SkeletonList, Sprite, ViewedBy } from "./features/shared/ui";
+export { Avatar, EmptyState, FileTile, Icon, Linkify, SkeletonList, Sprite, ViewedBy } from "./features/shared/ui";
 export { AuthScreen } from "./features/auth/AuthScreen";
 export { ComposePanel } from "./features/compose/ComposePanel";
 export { DetailPane, ListPane } from "./features/mail/MailPanels";

@@ -105,7 +105,8 @@ describe("utils", () => {
       classCode: "Demo101",
       name: "Ava Chen",
       nameLower: "ava chen",
-      role: "student" as const
+      role: "student" as const,
+      avatarUrl: "data:image/jpeg;base64,abc"
     };
     saveSession(profile);
     expect(readSession()).toEqual(profile);

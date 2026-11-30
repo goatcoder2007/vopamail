@@ -1,11 +1,14 @@
+import { useRef, useState } from "react";
 import type { AppApi } from "../../app-api";
 import { FOLDER_LABELS } from "../../constants";
 import type { Folder } from "../../types";
-import { displayEmail, initials } from "../../utils";
-import { Icon } from "../shared/ui";
+import { displayEmail } from "../../utils";
+import { Avatar, Icon } from "../shared/ui";
 
 export function Sidebar({ api }: { api: AppApi }) {
   const { state, derived } = api;
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const avatarInput = useRef<HTMLInputElement>(null);
   if (!state.profile) return null;
   const isTeacher = state.profile.role === "teacher";
   const teachers = state.members
@@ -90,7 +93,7 @@ export function Sidebar({ api }: { api: AppApi }) {
           <div id="teacherList" className="contacts-list" onClick={handleClick}>
             {teachers.length ? teachers.map((teacher) => (
               <button type="button" className="contact" data-action="contact" data-name={teacher.name} key={teacher.uid}>
-                <span className={`avatar${teacher.role === "teacher" ? " teacher" : ""}`}>{initials(teacher.name)}</span>
+                <Avatar name={teacher.name} url={teacher.avatarUrl} className={`avatar${teacher.role === "teacher" ? " teacher" : ""}`} />
                 <span className="contact-copy"><span className="contact-name">{teacher.name}</span><span className="contact-email">{displayEmail(teacher.name)}</span></span>
                 <span className="contact-role">{teacher.role}</span>
               </button>
@@ -108,7 +111,47 @@ export function Sidebar({ api }: { api: AppApi }) {
         </div>
 
         <div className="sidebar-foot">
-          <span id="userAvatar" className="avatar">{initials(state.profile.name)}</span>
+          {avatarPickerOpen ? (
+            <div id="avatarPicker" className="avatar-picker" role="dialog" aria-label="Profile photo">
+              <div className="avatar-picker-head">
+                <strong>Profile photo</strong>
+                <button className="icon-btn" type="button" aria-label="Close profile photo" onClick={() => setAvatarPickerOpen(false)}><Icon name="close" /></button>
+              </div>
+              <div className="avatar-picker-body">
+                <Avatar name={state.profile.name} url={state.profile.avatarUrl} className="avatar large" />
+                <p>Use a square image. We will crop it for you.</p>
+                <input
+                  id="avatarInput"
+                  ref={avatarInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    setAvatarPickerOpen(false);
+                    if (file) void api.actions.updateAvatar(file);
+                  }}
+                />
+                <button id="avatarUploadBtn" className="btn primary" type="button" onClick={() => avatarInput.current?.click()}>Upload photo</button>
+                {state.profile.avatarUrl ? (
+                  <button id="avatarRemoveBtn" className="btn ghost" type="button" onClick={() => {
+                    setAvatarPickerOpen(false);
+                    void api.actions.updateAvatar(null);
+                  }}>Remove photo</button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          <Avatar
+            id="userAvatar"
+            name={state.profile.name}
+            url={state.profile.avatarUrl}
+            className="avatar avatar-button"
+            title="Edit profile photo"
+            ariaLabel="Edit profile photo"
+            onClick={() => setAvatarPickerOpen((open) => !open)}
+          />
           <span className="user-copy"><strong id="userName">{state.profile.name}</strong><small id="userEmail">{displayEmail(state.profile.name)}</small><small id="userMeta">{state.profile.classCode} • {state.profile.role}</small></span>
           <button id="signOutBtn" className="icon-btn" type="button" title="Sign out" aria-label="Sign out" data-action="sign-out" onClick={handleClick}>
             <Icon name="logout" />

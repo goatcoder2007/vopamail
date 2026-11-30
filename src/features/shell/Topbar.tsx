@@ -1,9 +1,8 @@
 import type { AppApi } from "../../app-api";
-import { initials } from "../../utils";
-import { Icon } from "../shared/ui";
+import { Avatar, Icon } from "../shared/ui";
 
 export function Topbar({ api }: { api: AppApi }) {
-  const { state, derived } = api;
+  const { state } = api;
   if (!state.profile) return null;
   return (
     <header className="mail-topbar">
@@ -21,7 +20,7 @@ export function Topbar({ api }: { api: AppApi }) {
       <button id="refreshBtn" className="icon-btn refresh-btn" type="button" title="Refresh" aria-label="Refresh" onClick={api.actions.refresh}>
         <Icon name="refresh" />
       </button>
-      <div id="topbarUser" className="topbar-user">{initials(derived.classmates.length ? state.profile.name : state.profile.name)}</div>
+      <Avatar id="topbarUser" name={state.profile.name} url={state.profile.avatarUrl} className="topbar-user" />
     </header>
   );
 }

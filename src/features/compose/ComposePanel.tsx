@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { AppApi } from "../../app-api";
 import type { ComposeState } from "../app/useVopaApp";
 import type { Member } from "../../types";
-import { displayEmail, formatFileSize, initials, normalizeName, scanModeration } from "../../utils";
-import { FileTile, Icon } from "../shared/ui";
+import { displayEmail, formatFileSize, normalizeName, scanModeration } from "../../utils";
+import { Avatar, FileTile, Icon } from "../shared/ui";
 
 type RecipientField = "to" | "cc" | "bcc";
 type RecipientTone = "student" | "teacher" | "all";
-type RecipientSuggestion = { label: string; value: string; title: string; tone: RecipientTone };
+type RecipientSuggestion = { label: string; value: string; title: string; tone: RecipientTone; url?: string | null };
 
 export function ComposePanel({ api }: { api: AppApi }) {
   const { compose, state } = api;
@@ -177,7 +177,8 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
     label: item.member.name,
     value: item.member.name,
     title: `${displayEmail(item.member.name)} · ${item.member.role}`,
-    tone: recipientTone(item.member.name, state.members)
+    tone: recipientTone(item.member.name, state.members),
+    url: item.member.avatarUrl
   }));
 
   return (
@@ -188,7 +189,7 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
           const tone = recipientTone(name, state.members);
           return (
             <span className="recipient-chip" key={`${name}-${index}`}>
-              <span className={`recipient-chip-avatar${tone === "teacher" ? " teacher" : ""}${tone === "all" ? " all" : ""}`}>{tone === "all" ? "ALL" : initials(name)}</span>
+              <Avatar name={name} url={recipientMember(name, state.members)?.avatarUrl} className={`recipient-chip-avatar${tone === "teacher" ? " teacher" : ""}${tone === "all" ? " all" : ""}`} label={tone === "all" ? "ALL" : undefined} />
               <span className="recipient-chip-name">{name}</span>
               <button type="button" className="recipient-chip-remove" aria-label={`Remove ${name}`} onMouseDown={(event) => event.preventDefault()} onClick={() => removeToken(index)}><Icon name="close" className="icon icon-sm" /></button>
             </span>
@@ -244,7 +245,7 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
               setPending("");
             }}
           >
-            <span className={`suggestion-avatar${suggestion.tone === "teacher" ? " teacher" : ""}${suggestion.tone === "all" ? " all" : ""}`}>{suggestion.tone === "all" ? "ALL" : initials(suggestion.value)}</span>
+            <Avatar name={suggestion.value} url={suggestion.url} className={`suggestion-avatar${suggestion.tone === "teacher" ? " teacher" : ""}${suggestion.tone === "all" ? " all" : ""}`} label={suggestion.tone === "all" ? "ALL" : undefined} />
             <span>{suggestion.label}</span>
           </button>
         )) : <span className="suggestion suggestion-empty">No matching person</span>)}
@@ -256,7 +257,11 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
 function recipientTone(name: string, members: Member[]): RecipientTone {
   if (normalizeName(name) === "all students" || name === "/all") return "all";
   if (normalizeName(name) === "teacher") return "teacher";
-  return members.find((member) => normalizeName(member.name) === normalizeName(name))?.role === "teacher" ? "teacher" : "student";
+  return recipientMember(name, members)?.role === "teacher" ? "teacher" : "student";
+}
+
+function recipientMember(name: string, members: Member[]) {
+  return members.find((member) => normalizeName(member.name) === normalizeName(name));
 }
 
 function recipientRank(member: Member, query: string) {

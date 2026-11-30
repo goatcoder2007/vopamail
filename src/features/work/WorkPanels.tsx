@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import type { AppApi } from "../../app-api";
 import { announcementsForList, assignmentStatus, mySubmission } from "../../selectors";
 import type { Assignment, Submission } from "../../types";
-import { createSnippet, formatDate, formatFileSize, formatFullDate, initials } from "../../utils";
-import { EmptyState, FileTile, Icon, Linkify, ViewedBy } from "../shared/ui";
+import { createSnippet, formatDate, formatFileSize, formatFullDate } from "../../utils";
+import { Avatar, EmptyState, FileTile, Icon, Linkify, ViewedBy } from "../shared/ui";
 
 function dueLabel(assignment: Assignment) {
   return assignment.dueAt ? `Due ${formatFullDate(assignment.dueAt)}` : "No due date";
@@ -176,7 +176,7 @@ function SubmissionCard({ api, assignment, submission }: { api: AppApi; assignme
   return (
     <article className="submission-card">
       <div className="submission-head">
-        <span className="avatar">{initials(name)}</span>
+        <Avatar name={name} url={student?.avatarUrl} className="avatar" />
         <span><strong>{name}</strong><small>{formatFullDate(submission.submittedAt)}</small></span>
         <span className={`admin-pill ${submission.gradedAt != null ? "good" : "progress"}`}>{submission.gradedAt != null ? "Graded" : "Submitted"}</span>
       </div>
