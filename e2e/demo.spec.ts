@@ -54,17 +54,31 @@ test("student can sign in, open a message, and send a new one", async ({ page })
   await expect(page.getByRole("button", { name: /Smoke test/ }).first()).toBeVisible();
 });
 
-test("student can set and remove a profile photo", async ({ page }) => {
+test("student can drag, preview, set, and remove a profile photo", async ({ page }) => {
   await signIn(page, { name: "Jordan Lee", password: "student123" });
+  const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
 
   await expect(page.locator("#userAvatar img")).toHaveCount(0);
-  await page.locator("#userAvatar").click();
-  await expect(page.locator("#avatarPicker")).toBeVisible();
-  await page.locator("#avatarInput").setInputFiles({
-    name: "avatar.png",
-    mimeType: "image/png",
-    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64")
-  });
+  await page.evaluate((base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "dropped.png", { type: "image/png" }));
+    const avatar = document.querySelector("#userAvatar");
+    if (!avatar) throw new Error("Avatar not found");
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      avatar.dispatchEvent(new DragEvent(type, { bubbles: true, dataTransfer: transfer }));
+    }
+  }, pngBase64);
+  await expect(page.locator("#avatarPreview img")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save photo" })).toBeVisible();
+  await page.locator("#avatarCancelBtn").click();
+  await expect(page.locator("#avatarPreview img")).toHaveCount(0);
+
+  await page.locator("#avatarInput").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not an image") });
+  await expect(page.locator("#avatarPicker .avatar-error")).toContainText("PNG, JPG, WEBP, or GIF");
+  await page.locator("#avatarInput").setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(pngBase64, "base64") });
+  await expect(page.locator("#avatarPreview img")).toHaveAttribute("src", /^data:image\/jpeg/);
+  await page.getByRole("button", { name: "Save photo" }).click();
   await expect(page.locator("#userAvatar img")).toHaveAttribute("src", /^data:image\/jpeg/);
   await expect(page.locator(".message-row .avatar img").first()).toBeVisible();
   await page.getByRole("button", { name: "OK", exact: true }).click();

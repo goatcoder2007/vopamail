@@ -27,7 +27,6 @@ import {
   DEFAULT_SETTINGS,
   friendlyError,
   isAllowedFileType,
-  makeAvatarDataUrl,
   makeImageThumb,
   MAX_FILE_SIZE,
   normalizeName,
@@ -673,11 +672,10 @@ export function useVopaApp() {
   );
 
   const updateAvatar = useCallback(
-    async (file: File | null) => {
+    async (dataUrl: string | null) => {
       const current = stateRef.current;
       if (!current.profile || !backendRef.current) return;
       try {
-        const dataUrl = file ? await makeAvatarDataUrl(file) : null;
         await backendRef.current.updateAvatar({
           classCode: current.profile.classCode,
           uid: current.profile.uid,
@@ -690,7 +688,7 @@ export function useVopaApp() {
         const next = stateRef.current.profile;
         if (next) saveSession(next);
         saveSnapshot(current.profile.uid, current.profile.classCode, snapshotData(stateRef.current));
-        showToast(file ? "Profile photo updated" : "Profile photo removed");
+        showToast(dataUrl ? "Profile photo updated" : "Profile photo removed");
       } catch (error) {
         showToast(friendlyError(error), "error");
       }

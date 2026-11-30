@@ -2,13 +2,18 @@ import { useRef, useState } from "react";
 import type { AppApi } from "../../app-api";
 import { FOLDER_LABELS } from "../../constants";
 import type { Folder } from "../../types";
-import { displayEmail } from "../../utils";
+import { displayEmail, makeAvatarDataUrl } from "../../utils";
 import { Avatar, Icon } from "../shared/ui";
 
 export function Sidebar({ api }: { api: AppApi }) {
   const { state, derived } = api;
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState("");
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
   if (!state.profile) return null;
   const isTeacher = state.profile.role === "teacher";
   const teachers = state.members
@@ -24,6 +29,73 @@ export function Sidebar({ api }: { api: AppApi }) {
     if (action === "folder") api.actions.setFolder(target.dataset.folder as Folder);
     else if (action === "contact") api.actions.openCompose({ to: target.dataset.name || "" });
     else if (action === "sign-out") void api.actions.signOut();
+  };
+
+  const closePicker = () => {
+    setAvatarPickerOpen(false);
+    setAvatarPreview(null);
+    setAvatarError("");
+    setAvatarBusy(false);
+    setDragActive(false);
+    dragDepth.current = 0;
+  };
+
+  const stageAvatar = async (file: File) => {
+    setAvatarBusy(true);
+    setAvatarError("");
+    try {
+      const dataUrl = await makeAvatarDataUrl(file);
+      setAvatarPreview(dataUrl);
+      setAvatarPickerOpen(true);
+    } catch (error) {
+      setAvatarError(error instanceof Error ? error.message : "Choose a valid image.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const saveAvatar = async () => {
+    if (!avatarPreview) return;
+    const dataUrl = avatarPreview;
+    setAvatarBusy(true);
+    setAvatarPickerOpen(false);
+    setAvatarPreview(null);
+    setAvatarError("");
+    try {
+      await api.actions.updateAvatar(dataUrl);
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+  const dragHandlers = {
+    onDragEnter: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current += 1;
+      setDragActive(true);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDragActive(false);
+    },
+    onDrop: (event: React.DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragDepth.current = 0;
+      setDragActive(false);
+      const file = event.dataTransfer.files[0];
+      if (file) void stageAvatar(file);
+    }
   };
 
   const folderRows: Array<{
@@ -112,46 +184,71 @@ export function Sidebar({ api }: { api: AppApi }) {
 
         <div className="sidebar-foot">
           {avatarPickerOpen ? (
-            <div id="avatarPicker" className="avatar-picker" role="dialog" aria-label="Profile photo">
+            <div id="avatarPicker" className="avatar-picker" role="dialog" aria-label="Profile photo" {...dragHandlers}>
               <div className="avatar-picker-head">
                 <strong>Profile photo</strong>
-                <button className="icon-btn" type="button" aria-label="Close profile photo" onClick={() => setAvatarPickerOpen(false)}><Icon name="close" /></button>
+                <button className="icon-btn" type="button" aria-label="Close profile photo" onClick={closePicker}><Icon name="close" /></button>
               </div>
-              <div className="avatar-picker-body">
-                <Avatar name={state.profile.name} url={state.profile.avatarUrl} className="avatar large" />
-                <p>Use a square image. We will crop it for you.</p>
+              <div id="avatarDropZone" className={`avatar-picker-body${dragActive ? " is-dragging" : ""}`}>
+                <Avatar
+                  id="avatarPreview"
+                  name={state.profile.name}
+                  url={avatarPreview ?? state.profile.avatarUrl}
+                  className={`avatar large${avatarPreview ? " has-preview" : ""}`}
+                />
+                <p>
+                  {avatarBusy ? "Preparing preview…" : avatarPreview ? "This is how it will look everywhere." : "Drop a photo here or upload one. Square images work best."}
+                </p>
+                {avatarError ? <p className="avatar-error" role="alert">{avatarError}</p> : null}
                 <input
                   id="avatarInput"
                   ref={avatarInput}
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
+                  aria-label="Profile photo file"
                   hidden
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
-                    setAvatarPickerOpen(false);
-                    if (file) void api.actions.updateAvatar(file);
+                    if (file) void stageAvatar(file);
                   }}
                 />
-                <button id="avatarUploadBtn" className="btn primary" type="button" onClick={() => avatarInput.current?.click()}>Upload photo</button>
-                {state.profile.avatarUrl ? (
-                  <button id="avatarRemoveBtn" className="btn ghost" type="button" onClick={() => {
-                    setAvatarPickerOpen(false);
-                    void api.actions.updateAvatar(null);
-                  }}>Remove photo</button>
-                ) : null}
+                <div className="avatar-picker-actions">
+                  <button id="avatarUploadBtn" className="btn" type="button" disabled={avatarBusy} onClick={() => avatarInput.current?.click()}>
+                    {avatarPreview ? "Choose another" : "Upload photo"}
+                  </button>
+                  {avatarPreview ? (
+                    <>
+                      <button id="avatarSaveBtn" className="btn primary" type="button" disabled={avatarBusy} onClick={() => void saveAvatar()}>
+                        {avatarBusy ? "Saving…" : "Save photo"}
+                      </button>
+                      <button id="avatarCancelBtn" className="btn ghost" type="button" disabled={avatarBusy} onClick={() => { setAvatarPreview(null); setAvatarError(""); }}>
+                        Cancel
+                      </button>
+                    </>
+                  ) : null}
+                  {!avatarPreview && state.profile.avatarUrl ? (
+                    <button id="avatarRemoveBtn" className="btn ghost" type="button" onClick={() => {
+                      closePicker();
+                      void api.actions.updateAvatar(null);
+                    }}>Remove photo</button>
+                  ) : null}
+                </div>
               </div>
             </div>
           ) : null}
-          <Avatar
-            id="userAvatar"
-            name={state.profile.name}
-            url={state.profile.avatarUrl}
-            className="avatar avatar-button"
-            title="Edit profile photo"
-            ariaLabel="Edit profile photo"
-            onClick={() => setAvatarPickerOpen((open) => !open)}
-          />
+          <div className={`avatar-drop-wrap${dragActive ? " is-dragging" : ""}`} {...dragHandlers}>
+            <Avatar
+              id="userAvatar"
+              name={state.profile.name}
+              url={state.profile.avatarUrl}
+              className="avatar avatar-button"
+              title="Edit profile photo"
+              ariaLabel="Edit profile photo"
+              onClick={() => setAvatarPickerOpen((open) => !open)}
+            />
+            <span className="avatar-drop-hint" aria-hidden="true">Drop to preview</span>
+          </div>
           <span className="user-copy"><strong id="userName">{state.profile.name}</strong><small id="userEmail">{displayEmail(state.profile.name)}</small><small id="userMeta">{state.profile.classCode} • {state.profile.role}</small></span>
           <button id="signOutBtn" className="icon-btn" type="button" title="Sign out" aria-label="Sign out" data-action="sign-out" onClick={handleClick}>
             <Icon name="logout" />
