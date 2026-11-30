@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppApi } from "../../app-api";
 import type { ComposeState } from "../app/useVopaApp";
 import type { Member } from "../../types";
-import { displayEmail, formatFileSize, normalizeName, scanModeration } from "../../utils";
+import { displayEmail, formatFileSize, initials, normalizeName, scanModeration } from "../../utils";
 import { FileTile, Icon } from "../shared/ui";
 
 type RecipientField = "to" | "cc" | "bcc";
+type RecipientTone = "student" | "teacher" | "all";
+type RecipientSuggestion = { label: string; value: string; title: string; tone: RecipientTone };
 
 export function ComposePanel({ api }: { api: AppApi }) {
   const { compose, state } = api;
@@ -114,15 +116,55 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
   placeholder: string;
 }) {
   const { state } = api;
-  const parts = value.split(",");
-  const query = normalizeName(parts[parts.length - 1] || "");
+  const [pending, setPending] = useState("");
+  const [focused, setFocused] = useState(false);
+  const valueRef = useRef(value);
+  const selected = value.split(",").map((part) => part.trim()).filter(Boolean);
+  const query = normalizeName(pending);
   const isTeacher = state.profile?.role === "teacher";
-  const suggestions: Array<{ label: string; title: string }> = [];
-  if (isTeacher && "email all students".startsWith(query)) {
-    suggestions.push({ label: "Email all students (" + state.members.filter((member) => member.role === "student").length + ")", title: "Send one message to every student in this section" });
+
+  useEffect(() => {
+    if (value !== valueRef.current) {
+      valueRef.current = value;
+      setPending("");
+    }
+  }, [value]);
+
+  const writeValue = (next: string) => {
+    valueRef.current = next;
+    api.actions.updateCompose({ [field]: next } as Partial<ComposeState>);
+  };
+  const appendTokens = (tokens: string[]) => {
+    const next = valueRef.current.split(",").map((part) => part.trim()).filter(Boolean);
+    tokens.forEach((token) => {
+      const clean = token.trim();
+      if (clean && !next.some((existing) => normalizeName(existing) === normalizeName(clean))) next.push(clean);
+    });
+    writeValue(next.join(", "));
+  };
+  const commitPending = () => {
+    if (!pending.trim()) return;
+    appendTokens([pending]);
+    setPending("");
+  };
+  const removeToken = (index: number) => {
+    const next = valueRef.current.split(",").map((part) => part.trim()).filter(Boolean);
+    next.splice(index, 1);
+    writeValue(next.join(", "));
+  };
+
+  const suggestions: RecipientSuggestion[] = [];
+  const showSuggestions = focused || query.length > 0;
+  if (showSuggestions && isTeacher && "email all students".startsWith(query)) {
+    suggestions.push({
+      label: "Email all students (" + state.members.filter((member) => member.role === "student").length + ")",
+      value: "All students",
+      title: "Send one message to every student in this section",
+      tone: "all"
+    });
   }
-  if (isTeacher && ("/all".startsWith(query) || query === "all")) {
-    suggestions.push({ label: "/all", title: "Send one message to every student in this section" });
+  if (showSuggestions && isTeacher && ("/all".startsWith(query) || query === "all")) {
+    suggestions.push({ label: "/all", value: "All students", title: "Send one message to every student in this section", tone: "all" });
   }
   const contacts = state.members
     .filter((member) => member.uid !== state.profile?.uid)
@@ -131,23 +173,90 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
     .filter((item) => item.rank >= 0)
     .sort((a, b) => a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower))
     .slice(0, 6);
-  contacts.forEach((item) => suggestions.push({ label: item.member.name, title: `${displayEmail(item.member.name)} · ${item.member.role}` }));
+  contacts.forEach((item) => suggestions.push({
+    label: item.member.name,
+    value: item.member.name,
+    title: `${displayEmail(item.member.name)} · ${item.member.role}`,
+    tone: recipientTone(item.member.name, state.members)
+  }));
 
   return (
     <div className="compose-field compose-field-recipient">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="text" placeholder={placeholder} autoComplete="off" value={value} onChange={(event) => api.actions.updateCompose({ [field]: event.target.value } as Partial<ComposeState>)} />
+      <div className="recipient-chips">
+        {selected.map((name, index) => {
+          const tone = recipientTone(name, state.members);
+          return (
+            <span className="recipient-chip" key={`${name}-${index}`}>
+              <span className={`recipient-chip-avatar${tone === "teacher" ? " teacher" : ""}${tone === "all" ? " all" : ""}`}>{tone === "all" ? "ALL" : initials(name)}</span>
+              <span className="recipient-chip-name">{name}</span>
+              <button type="button" className="recipient-chip-remove" aria-label={`Remove ${name}`} onMouseDown={(event) => event.preventDefault()} onClick={() => removeToken(index)}><Icon name="close" className="icon icon-sm" /></button>
+            </span>
+          );
+        })}
+        <input
+          id={id}
+          className="recipient-input"
+          type="text"
+          placeholder={selected.length ? "Add another" : placeholder}
+          autoComplete="off"
+          aria-autocomplete="list"
+          aria-controls={suggestionsId}
+          value={pending}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            commitPending();
+            setFocused(false);
+          }}
+          onChange={(event) => {
+            const raw = event.target.value;
+            if (!raw.includes(",")) {
+              setPending(raw);
+              return;
+            }
+            const pieces = raw.split(",");
+            const complete = pieces.slice(0, -1).map((part) => part.trim()).filter(Boolean);
+            if (complete.length) appendTokens(complete);
+            setPending(pieces[pieces.length - 1].replace(/^\s+/, ""));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === ",") {
+              event.preventDefault();
+              commitPending();
+            } else if (event.key === "Backspace" && !pending && selected.length) {
+              event.preventDefault();
+              removeToken(selected.length - 1);
+            }
+          }}
+        />
+      </div>
       <div id={suggestionsId} className="recipient-suggestions">
-        {query ? suggestions.length ? suggestions.map((suggestion, index) => (
-          <button type="button" className={`suggestion${suggestion.label.startsWith("/") || suggestion.label.startsWith("Email all") ? " suggestion-all" : ""}`} key={`${suggestion.label}-${index}`} data-suggest={suggestion.label} title={suggestion.title} onClick={() => {
-            const previous = parts.slice(0, -1).filter(Boolean).join(", ");
-            const picked = suggestion.label.replace(/^Email all students \(.*\)$/, "All students");
-            api.actions.updateCompose({ [field]: previous ? `${previous}, ${picked}` : picked } as Partial<ComposeState>);
-          }}>{suggestion.label}</button>
-        )) : <span className="suggestion suggestion-empty">No matching person</span> : null}
+        {showSuggestions && (suggestions.length ? suggestions.map((suggestion, index) => (
+          <button
+            type="button"
+            className={`suggestion${suggestion.tone === "all" ? " suggestion-all" : ""}`}
+            key={`${suggestion.label}-${index}`}
+            data-suggest={suggestion.label}
+            title={suggestion.title}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              appendTokens([suggestion.value]);
+              setPending("");
+            }}
+          >
+            <span className={`suggestion-avatar${suggestion.tone === "teacher" ? " teacher" : ""}${suggestion.tone === "all" ? " all" : ""}`}>{suggestion.tone === "all" ? "ALL" : initials(suggestion.value)}</span>
+            <span>{suggestion.label}</span>
+          </button>
+        )) : <span className="suggestion suggestion-empty">No matching person</span>)}
       </div>
     </div>
   );
+}
+
+function recipientTone(name: string, members: Member[]): RecipientTone {
+  if (normalizeName(name) === "all students" || name === "/all") return "all";
+  if (normalizeName(name) === "teacher") return "teacher";
+  return members.find((member) => normalizeName(member.name) === normalizeName(name))?.role === "teacher" ? "teacher" : "student";
 }
 
 function recipientRank(member: Member, query: string) {
