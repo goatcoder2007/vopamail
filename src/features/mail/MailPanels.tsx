@@ -55,9 +55,62 @@ export function ListPane({ api }: { api: AppApi }) {
           <button type="button" data-filter="unread" className={`chip${state.filter === "unread" ? " active" : ""}`} onClick={() => api.actions.setFilter("unread")}>Unread</button>
         </div>
       </div>
-      <div id="messageList" className="message-list" role="list">{content}</div>
+      <div id="messageList" className="message-list" role="list" onClick={(event) => handlePanelClick(api, event)}>{content}</div>
     </section>
   );
+}
+
+function handlePanelClick(api: AppApi, event: React.MouseEvent<HTMLElement>) {
+  const target = (event.target as Element).closest<HTMLElement>("[data-action]");
+  if (!target) return;
+  const action = target.dataset.action;
+  const id = target.dataset.id || "";
+  if (action === "back") api.actions.setView("list");
+  else if (action === "star") api.actions.toggleStar(id);
+  else if (action === "trash") api.actions.moveToTrash(id);
+  else if (action === "restore") api.actions.restoreMessage(id);
+  else if (action === "destroy") void api.actions.destroyMessage(id);
+  else if (action === "unread") api.actions.markUnread(id);
+  else if (action === "reply") api.actions.replyTo(id);
+  else if (action === "edit-draft") api.actions.editDraft(id);
+  else if (action === "delete-draft") void api.actions.deleteDraftItem(id);
+  else if (action === "select-classmate") {
+    api.actions.setSelectedClassmateId(id);
+    api.actions.setView("detail");
+  }
+  else if (action === "email-classmate") api.actions.openCompose({ to: target.dataset.name || "" });
+  else if (action === "select-student") {
+    api.actions.setSelectedStudentId(id);
+    api.actions.setView("detail");
+  }
+  else if (action === "select-assignment") api.actions.setSelectedAssignmentId(id);
+  else if (action === "select-announcement") api.actions.setSelectedAnnouncementId(id);
+  else if (action === "select-admin-section") api.actions.setSelectedAdminSection(target.dataset.code || null);
+  else if (action === "admin-open-section") void api.actions.switchSection(target.dataset.code);
+  else if (action === "admin-email-all") {
+    api.actions.setPendingComposeTo("/all");
+    void api.actions.switchSection(target.dataset.code);
+  }
+  else if (action === "admin-open-message") {
+    api.actions.setPendingOpenMessageId(id);
+    void api.actions.switchSection(target.dataset.code);
+  }
+  else if (action === "new-assignment") api.actions.setWorkFormOpen(true);
+  else if (action === "new-announcement") api.actions.setWorkFormOpen(true);
+  else if (action === "delete-assignment") void api.actions.deleteAssignmentItem(id);
+  else if (action === "delete-announcement") void api.actions.deleteAnnouncementItem(id);
+  else if (action === "remove-submission-file") api.actions.removeSubmissionFile(Number(target.dataset.index || 0));
+  else if (action === "open-submission-file") {
+    void api.actions.openStoredFile({
+      path: target.dataset.path,
+      name: target.dataset.name,
+      size: Number(target.dataset.size || 0),
+      type: target.dataset.type
+    });
+  }
+  else if (action === "copy-password") {
+    void navigator.clipboard?.writeText(target.dataset.name || "");
+  }
 }
 
 export function DetailPane({ api }: { api: AppApi }) {
@@ -66,52 +119,7 @@ export function DetailPane({ api }: { api: AppApi }) {
     api.actions.handleDetailSubmit(event);
   };
 
-  const click = (event: React.MouseEvent<HTMLDivElement>) => {
-    const target = (event.target as Element).closest<HTMLElement>("[data-action]");
-    if (!target) return;
-    const action = target.dataset.action;
-    const id = target.dataset.id || "";
-    if (action === "back") api.actions.setView("list");
-    else if (action === "star") api.actions.toggleStar(id);
-    else if (action === "trash") api.actions.moveToTrash(id);
-    else if (action === "restore") api.actions.restoreMessage(id);
-    else if (action === "destroy") void api.actions.destroyMessage(id);
-    else if (action === "unread") api.actions.markUnread(id);
-    else if (action === "reply") api.actions.replyTo(id);
-    else if (action === "edit-draft") api.actions.editDraft(id);
-    else if (action === "delete-draft") void api.actions.deleteDraftItem(id);
-    else if (action === "select-classmate") api.actions.setSelectedClassmateId(id);
-    else if (action === "email-classmate") api.actions.openCompose({ to: target.dataset.name || "" });
-    else if (action === "select-student") api.actions.setSelectedStudentId(id);
-    else if (action === "select-assignment") api.actions.setSelectedAssignmentId(id);
-    else if (action === "select-announcement") api.actions.setSelectedAnnouncementId(id);
-    else if (action === "select-admin-section") api.actions.setSelectedAdminSection(target.dataset.code || null);
-    else if (action === "admin-open-section") void api.actions.switchSection(target.dataset.code);
-    else if (action === "admin-email-all") {
-      api.actions.setPendingComposeTo("/all");
-      void api.actions.switchSection(target.dataset.code);
-    }
-    else if (action === "admin-open-message") {
-      api.actions.setPendingOpenMessageId(id);
-      void api.actions.switchSection(target.dataset.code);
-    }
-    else if (action === "new-assignment") api.actions.setWorkFormOpen(true);
-    else if (action === "new-announcement") api.actions.setWorkFormOpen(true);
-    else if (action === "delete-assignment") void api.actions.deleteAssignmentItem(id);
-    else if (action === "delete-announcement") void api.actions.deleteAnnouncementItem(id);
-    else if (action === "remove-submission-file") api.actions.removeSubmissionFile(Number(target.dataset.index || 0));
-    else if (action === "open-submission-file") {
-      void api.actions.openStoredFile({
-        path: target.dataset.path,
-        name: target.dataset.name,
-        size: Number(target.dataset.size || 0),
-        type: target.dataset.type
-      });
-    }
-    else if (action === "copy-password") {
-      void navigator.clipboard?.writeText(target.dataset.name || "");
-    }
-  };
+  const click = (event: React.MouseEvent<HTMLDivElement>) => handlePanelClick(api, event);
 
   const change = (event: React.ChangeEvent<HTMLDivElement>) => {
     const target = event.target as HTMLInputElement;
