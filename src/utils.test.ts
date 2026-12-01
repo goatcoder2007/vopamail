@@ -91,7 +91,10 @@ describe("utils", () => {
   it("classifies allowed files and formats sizes", () => {
     const file = (name: string, type = "") => ({ name, type }) as File;
     expect(isAllowedFileType(file("notes.TXT"))).toBe(true);
-    expect(isAllowedFileType(file("virus.exe"))).toBe(false);
+    expect(isAllowedFileType(file("germs.exe"))).toBe(false);
+    expect(isAllowedFileType(file("IMG_0001.HEIC"))).toBe(true);
+    expect(isAllowedFileType(file("photo.heic", "image/heic"))).toBe(true);
+    expect(fileKind({ name: "IMG_0001.HEIC" })).toBe("image");
     expect(fileKind({ name: "essay.docx" })).toBe("word");
     expect(fileKind({ type: "application/pdf" })).toBe("pdf");
     expect(fileExt({ name: "essay.DOCX" })).toBe("DOCX");

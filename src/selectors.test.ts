@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   assignmentStatus,
   currentItems,
+  dedupeMessages,
   flaggedCount,
+  isRecentDuplicate,
   resolveRecipients,
   unreadCount,
   visibleMessages
@@ -170,6 +172,19 @@ describe("selectors", () => {
     expect(visibleMessages([message], { ...teacher, role: "teacher" })[0].ccNames).toEqual(["Jordan Lee"]);
     const sent = makeMessage({ fromUid: student.uid, bccUids: ["jordan"], bccNames: ["Jordan Lee"] });
     expect(visibleMessages([sent], student)[0].bccNames).toEqual(["Jordan Lee"]);
+  });
+
+  it("hides identical messages sent twice within a few minutes", () => {
+    const first = makeMessage({ id: "dup-1", createdAt: 1_000 });
+    const second = makeMessage({ id: "dup-2", createdAt: 61_000 });
+    const later = makeMessage({ id: "dup-3", createdAt: 1_000_000 });
+
+    expect(dedupeMessages([first, second, later]).map((message) => message.id)).toEqual(["dup-3", "dup-1"]);
+    expect(visibleMessages([first, second], student)).toHaveLength(1);
+    expect(currentItems(makeState({ messages: [first, second] }))).toHaveLength(1);
+    expect(isRecentDuplicate([first], { ...first, id: "reshoot", createdAt: 2_000 })).toBe(true);
+    expect(isRecentDuplicate([first], { ...first, id: "later", createdAt: 1_000_000 })).toBe(false);
+    expect(isRecentDuplicate([first], { ...first, id: "other", fromUid: "jordan", createdAt: 2_000 })).toBe(false);
   });
 
   it("names the field in recipient errors", () => {

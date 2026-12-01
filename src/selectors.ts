@@ -57,8 +57,47 @@ function itemTime(item: MailItem) {
   return "createdAt" in item ? item.createdAt : item.updatedAt || 0;
 }
 
+const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+
+function recipientSignature(uids: string[] | undefined) {
+  return [...(uids || [])].sort().join(",");
+}
+
+function messageDuplicateKey(message: Message) {
+  return [
+    message.fromUid,
+    baseSubject(message.subject),
+    String(message.body || "").trim().toLowerCase().replace(/\s+/g, " "),
+    recipientSignature(message.toUids),
+    recipientSignature(message.ccUids)
+  ].join("|");
+}
+
+export function dedupeMessages(messages: Message[]): Message[] {
+  const ordered = [...messages].sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+  const lastKeptAt = new Map<string, number>();
+  const kept: Message[] = [];
+  ordered.forEach((message) => {
+    const key = messageDuplicateKey(message);
+    const at = toMs(message.createdAt);
+    const last = lastKeptAt.get(key);
+    if (last !== undefined && at - last <= DUPLICATE_WINDOW_MS) return;
+    lastKeptAt.set(key, at);
+    kept.push(message);
+  });
+  return kept.reverse();
+}
+
+export function isRecentDuplicate(messages: Message[], candidate: Message, windowMs = DUPLICATE_WINDOW_MS): boolean {
+  const key = messageDuplicateKey(candidate);
+  const at = toMs(candidate.createdAt);
+  return messages.some(
+    (message) => messageDuplicateKey(message) === key && Math.abs(at - toMs(message.createdAt)) <= windowMs
+  );
+}
+
 export function visibleMessages(messages: Message[], profile: Profile | null): Message[] {
-  return messages.map((message) => {
+  return dedupeMessages(messages).map((message) => {
     const safe: Message = {
       ...message,
       ccUids: message.ccUids || [],
@@ -78,7 +117,7 @@ export function currentItems(state: AppState): MailItem[] {
   if (state.folder === "drafts") {
     items = state.drafts.map((draft) => ({ ...draft, kind: "draft" as const }));
   } else {
-    items = state.messages
+    items = dedupeMessages(state.messages)
       .filter((message) => {
         const deleted = message.deletedBy.includes(me);
         if (state.folder === "inbox") return message.toUids.includes(me) && !deleted;
@@ -166,7 +205,7 @@ export function conversationThreadIds(messages: Message[]): Record<string, strin
 
 export function threadCounts(messages: Message[], ids: Record<string, string>): Record<string, number> {
   const counts: Record<string, number> = {};
-  messages.forEach((message) => {
+  dedupeMessages(messages).forEach((message) => {
     const threadId = ids[message.id] || message.id;
     counts[threadId] = (counts[threadId] || 0) + 1;
   });
@@ -219,7 +258,7 @@ export function threadSummaries(
 export function unreadCount(state: AppState) {
   if (!state.profile) return 0;
   const me = state.profile.uid;
-  return state.messages.filter(
+  return dedupeMessages(state.messages).filter(
     (message) =>
       message.toUids.includes(me) && !message.readBy.includes(me) && !message.deletedBy.includes(me)
   ).length;
@@ -227,7 +266,7 @@ export function unreadCount(state: AppState) {
 
 export function flaggedCount(state: AppState) {
   if (!state.profile || state.profile.role !== "teacher") return 0;
-  return state.messages.filter(
+  return dedupeMessages(state.messages).filter(
     (message) => message.moderationStatus === "flagged" && !message.deletedBy.includes(state.profile!.uid)
   ).length;
 }

@@ -7,7 +7,8 @@ values (
   false,
   10485760,
   array[
-    'image/png', 'image/jpeg', 'image/gif', 'image/webp',
+    'image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp',
+    'image/heic', 'image/heif', 'image/avif',
     'application/pdf', 'text/plain',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

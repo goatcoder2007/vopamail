@@ -16,6 +16,7 @@ import {
   currentItems,
   emptyCopy,
   flaggedCount,
+  isRecentDuplicate,
   mySubmission,
   resolveRecipients,
   threadCounts,
@@ -174,6 +175,7 @@ export function useVopaApp() {
   const [alert, setAlert] = useState<AlertState | null>(null);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const refreshRef = useRef<() => void>(() => {});
+  const sendInFlightRef = useRef(false);
 
   const patch = useCallback((partial: Partial<AppState> | ((current: AppState) => Partial<AppState>)) => {
     const value = typeof partial === "function" ? partial(stateRef.current) : partial;
@@ -825,6 +827,7 @@ export function useVopaApp() {
     const draft = composeRef.current;
     const backend = backendRef.current;
     if (!current.profile || !backend) return;
+    if (sendInFlightRef.current || draft.saving) return;
     const to = draft.to.trim();
     const ccText = draft.cc.trim();
     const bccText = draft.bcc.trim();
@@ -875,28 +878,37 @@ export function useVopaApp() {
       );
       if (!ok) return;
     }
+    const outgoing: Message = {
+      id: "pending",
+      fromUid: current.profile.uid,
+      fromName: current.profile.name,
+      fromRole: current.profile.role,
+      toUids: allRecipients.map((member) => member.uid),
+      toNames,
+      ccUids: ccRecipients.map((member) => member.uid),
+      ccNames,
+      bccUids: bccRecipients.map((member) => member.uid),
+      bccNames,
+      subject: draft.subject.trim() || "(no subject)",
+      body,
+      isGroup: Boolean(draft.group),
+      readBy: [current.profile.uid],
+      starredBy: [],
+      deletedBy: [],
+      moderationStatus: moderation.flagged ? "flagged" : "clean",
+      flaggedTerms: moderation.terms,
+      flaggedAt: moderation.flagged ? Date.now() : null,
+      createdAt: Date.now()
+    };
+    if (isRecentDuplicate(current.messages, outgoing)) {
+      const ok = window.confirm("You just sent this same message a moment ago. Send it again?");
+      if (!ok) return;
+    }
+    sendInFlightRef.current = true;
     patchCompose({ saving: true, error: "" });
+    let attachmentWarning = false;
     try {
-      const created = await backend.createMessage(current.profile.classCode, {
-        fromUid: current.profile.uid,
-        fromName: current.profile.name,
-        fromRole: current.profile.role,
-        toUids: allRecipients.map((member) => member.uid),
-        toNames,
-        ccUids: ccRecipients.map((member) => member.uid),
-        ccNames,
-        bccUids: bccRecipients.map((member) => member.uid),
-        bccNames,
-        subject: draft.subject.trim() || "(no subject)",
-        body,
-        isGroup: Boolean(draft.group),
-        readBy: [current.profile.uid],
-        starredBy: [],
-        deletedBy: [],
-        moderationStatus: moderation.flagged ? "flagged" : "clean",
-        flaggedTerms: moderation.terms,
-        flaggedAt: moderation.flagged ? Date.now() : null
-      });
+      const created = await backend.createMessage(current.profile.classCode, outgoing);
       if (moderation.flagged && backend.createModerationAlert) {
         backend
           .createModerationAlert({
@@ -905,7 +917,7 @@ export function useVopaApp() {
             fromId: current.profile.uid,
             fromName: current.profile.name,
             toNames,
-            subject: draft.subject.trim() || "(no subject)",
+            subject: outgoing.subject,
             body,
             terms: moderation.terms,
             severity: moderation.severity
@@ -925,19 +937,32 @@ export function useVopaApp() {
           thumb: demoMode ? file.thumb || null : undefined,
           preview: demoMode ? file.preview || null : undefined
         }));
-        await backend.createMessageFiles(current.profile.classCode, rows);
+        try {
+          await backend.createMessageFiles(current.profile.classCode, rows);
+        } catch (error) {
+          attachmentWarning = true;
+          console.error("Could not attach files to the sent message", error);
+        }
       }
       if (draft.draftId) {
-        await backend.deleteDraft(current.profile.classCode, current.profile.uid, draft.draftId);
-        patch((s) => ({ drafts: s.drafts.filter((item) => item.id !== draft.draftId) }));
+        try {
+          await backend.deleteDraft(current.profile.classCode, current.profile.uid, draft.draftId);
+          patch((s) => ({ drafts: s.drafts.filter((item) => item.id !== draft.draftId) }));
+        } catch (error) {
+          console.error("Could not remove the sent draft", error);
+        }
       }
       resetCompose();
       patch({ folder: "sent", filter: "all", openId: null, openKind: null, view: "list" });
       await loadAll();
-      showToast("Message sent", "success");
+      showToast(
+        attachmentWarning ? "Message sent, but the attachments could not be added." : "Message sent",
+        attachmentWarning ? "error" : "success"
+      );
     } catch (error) {
       showToast(friendlyError(error), "error");
     } finally {
+      sendInFlightRef.current = false;
       patchCompose({ saving: false });
     }
   }, [patchCompose, patch, demoMode, resetCompose, loadAll, showToast]);

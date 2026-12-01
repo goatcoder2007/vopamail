@@ -1225,7 +1225,7 @@ function createSupabaseBackend(): BackendService {
           bcc_ids: message.bccUids,
           bcc_names: message.bccNames || []
         });
-        if (bccResult.error) throw bccResult.error;
+        if (bccResult.error) console.error("Could not save Bcc recipients", bccResult.error);
       }
       return mapMessage(result.data);
     },

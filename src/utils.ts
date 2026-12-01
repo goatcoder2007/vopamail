@@ -263,7 +263,8 @@ export function scanModeration(text: string) {
 
 export const MAX_FILE_SIZE = 10 * 1024 * 1024;
 export const ALLOWED_FILE_TYPES = [
-  "image/png", "image/jpeg", "image/gif", "image/webp",
+  "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp",
+  "image/heic", "image/heif", "image/avif",
   "application/pdf", "text/plain",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -274,7 +275,7 @@ export const ALLOWED_FILE_TYPES = [
 export function isAllowedFileType(file: File) {
   const type = String(file.type || "").toLowerCase();
   if (!type || type === "application/octet-stream") {
-    return /\.(pdf|txt|doc|docx|xls|xlsx|png|jpe?g|gif|webp)$/i.test(file.name || "");
+    return /\.(pdf|txt|doc|docx|xls|xlsx|png|jpe?g|gif|webp|heic|heif|avif)$/i.test(file.name || "");
   }
   return ALLOWED_FILE_TYPES.includes(type);
 }
@@ -289,7 +290,7 @@ export function formatFileSize(bytes: unknown) {
 export function fileKind(file: { type?: string; mime_type?: string; name?: string; file_name?: string }) {
   const type = String(file.type || file.mime_type || "").toLowerCase();
   const name = String(file.name || file.file_name || "").toLowerCase();
-  if (type.startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(name)) return "image";
+  if (type.startsWith("image/") || /\.(png|jpe?g|gif|webp|heic|heif|avif)$/i.test(name)) return "image";
   if (type === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
   if (type === "text/plain" || /\.txt$/i.test(name)) return "text";
   if (/word|docx?/i.test(type + " " + name)) return "word";
