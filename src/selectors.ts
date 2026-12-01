@@ -4,6 +4,7 @@ import type {
   AdminSection,
   Assignment,
   ClassSettings,
+  Draft,
   Folder,
   MailItem,
   Member,
@@ -111,6 +112,108 @@ export function currentItems(state: AppState): MailItem[] {
   }
 
   return [...items].sort((a, b) => toMs(itemTime(b)) - toMs(itemTime(a)));
+}
+
+const REPLY_PREFIX = /^(?:\s*(?:re|fw|fwd)\s*:\s*)+/i;
+
+export interface ThreadSummary {
+  kind: "thread";
+  id: string;
+  threadId: string;
+  subject: string;
+  latest: Message;
+  messages: Message[];
+  count: number;
+  unread: boolean;
+  starred: boolean;
+  participantIds: string[];
+}
+
+export type ListEntry = (Draft & { kind: "draft" }) | ThreadSummary;
+
+export function stripSubjectPrefix(subject: string): string {
+  return String(subject || "").replace(REPLY_PREFIX, "").trim();
+}
+
+export function baseSubject(subject: string): string {
+  return stripSubjectPrefix(subject).toLowerCase();
+}
+
+function messageParticipants(message: Message): string[] {
+  return Array.from(new Set([message.fromUid, ...(message.toUids || []), ...(message.ccUids || [])]));
+}
+
+export function conversationThreadIds(messages: Message[]): Record<string, string> {
+  const ordered = [...messages].sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+  const groups: Array<{ key: string; participants: Set<string>; id: string }> = [];
+  const map: Record<string, string> = {};
+  ordered.forEach((message) => {
+    const key = baseSubject(message.subject);
+    const participants = messageParticipants(message);
+    let group = key
+      ? groups.find((entry) => entry.key === key && participants.some((uid) => entry.participants.has(uid)))
+      : undefined;
+    if (!group) {
+      group = { key, participants: new Set(participants), id: message.id };
+      groups.push(group);
+    } else {
+      participants.forEach((uid) => group!.participants.add(uid));
+    }
+    map[message.id] = group.id;
+  });
+  return map;
+}
+
+export function threadCounts(messages: Message[], ids: Record<string, string>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  messages.forEach((message) => {
+    const threadId = ids[message.id] || message.id;
+    counts[threadId] = (counts[threadId] || 0) + 1;
+  });
+  return counts;
+}
+
+export function threadSummaries(
+  items: MailItem[],
+  ids: Record<string, string>,
+  counts: Record<string, number>,
+  me: string
+): ListEntry[] {
+  const index = new Map<string, ThreadSummary>();
+  const entries: ListEntry[] = [];
+  items.forEach((item) => {
+    if (item.kind === "draft") {
+      entries.push(item);
+      return;
+    }
+    const threadId = ids[item.id] || item.id;
+    const existing = index.get(threadId);
+    if (existing) {
+      existing.messages.push(item);
+      existing.count = counts[threadId] || existing.messages.length;
+      if (item.toUids.includes(me) && !item.readBy.includes(me)) existing.unread = true;
+      if (item.starredBy.includes(me)) existing.starred = true;
+      messageParticipants(item).forEach((uid) => {
+        if (!existing.participantIds.includes(uid)) existing.participantIds.push(uid);
+      });
+      return;
+    }
+    const summary: ThreadSummary = {
+      kind: "thread",
+      id: item.id,
+      threadId,
+      subject: stripSubjectPrefix(item.subject) || "(no subject)",
+      latest: item,
+      messages: [item],
+      count: counts[threadId] || 1,
+      unread: item.toUids.includes(me) && !item.readBy.includes(me),
+      starred: item.starredBy.includes(me),
+      participantIds: messageParticipants(item)
+    };
+    index.set(threadId, summary);
+    entries.push(summary);
+  });
+  return entries;
 }
 
 export function unreadCount(state: AppState) {

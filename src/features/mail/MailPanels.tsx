@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { AppApi } from "../../app-api";
 import { FOLDER_LABELS } from "../../constants";
-import type { MailItem } from "../../types";
+import { stripSubjectPrefix } from "../../selectors";
+import type { MailItem, Message } from "../../types";
 import { createSnippet, displayEmail, fileExt, fileKind, formatDate, formatFileSize, formatFullDate, toMs } from "../../utils";
 import { AdminDetail, AdminList } from "../admin/AdminPanels";
 import { ClassmateDetail, ClassmatesList, RosterDetail, RosterList } from "../people/PeoplePanels";
@@ -146,55 +147,79 @@ function DetailContent({ api }: { api: AppApi }) {
   if (state.folder === "announcements") return <AnnouncementDetail api={api} />;
   const item = api.derived.currentItems.find((entry) => entry.id === state.openId && entry.kind === state.openKind);
   if (!item) return <EmptyState icon="envelope" title="Select a message" body="Choose a message from the list to read it here." />;
-  return item.kind === "draft" ? <DraftDetail api={api} item={item} /> : <MessageDetail api={api} item={item} />;
+  if (item.kind === "draft") return <DraftDetail api={api} item={item} />;
+  const me = state.profile!.uid;
+  const threadId = api.derived.threadIdOf[item.id] || item.id;
+  const messages = state.messages
+    .filter((message) => (api.derived.threadIdOf[message.id] || message.id) === threadId)
+    .filter((message) => state.folder === "trash" || !message.deletedBy.includes(me))
+    .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+  return <ThreadDetail api={api} messages={messages.length ? messages : [item]} />;
 }
 
-function MessageDetail({ api, item }: { api: AppApi; item: MailItem & { kind: "message" } }) {
+function ThreadDetail({ api, messages }: { api: AppApi; messages: Message[] }) {
   const { state } = api;
   const me = state.profile!.uid;
-  const inTrash = item.deletedBy.includes(me);
-  const starred = item.starredBy.includes(me);
-  const to = item.toNames.join(", ") || "class";
-  const cc = (item.ccNames || []).join(", ");
-  const showBcc = (item.fromUid === me || state.profile?.role === "teacher") && Boolean((item.bccNames || []).length);
-  const bcc = showBcc ? (item.bccNames || []).join(", ") : "";
+  const latest = messages[messages.length - 1];
+  const focus = messages.find((message) => message.id === state.openId) || latest;
+  const inTrash = focus.deletedBy.includes(me);
+  const starred = focus.starredBy.includes(me);
+  const subject = stripSubjectPrefix(messages[0].subject) || "(no subject)";
+  const showOversight = state.profile?.role === "teacher" && state.folder === "all";
   return (
     <>
       <div className="detail-toolbar">
         <button type="button" className="icon-btn detail-back" data-action="back" aria-label="Back to list" onClick={() => api.actions.setView("list")}><Icon name="back" /></button>
-        <button type="button" className={`icon-btn${starred ? " active" : ""}`} data-action="star" data-id={item.id} title={starred ? "Remove star" : "Star message"} aria-label={starred ? "Remove star" : "Star message"}>
+        <button type="button" className={`icon-btn${starred ? " active" : ""}`} data-action="star" data-id={focus.id} title={starred ? "Remove star" : "Star message"} aria-label={starred ? "Remove star" : "Star message"}>
           <Icon name="star" className={starred ? "icon starred" : "icon"} />
         </button>
         {inTrash ? (
           <>
-            <button type="button" className="icon-btn" data-action="restore" data-id={item.id} title="Move to inbox" aria-label="Move to inbox"><Icon name="archive" /></button>
-            <button type="button" className="icon-btn danger" data-action="destroy" data-id={item.id} title="Delete forever" aria-label="Delete forever"><Icon name="trash" /></button>
+            <button type="button" className="icon-btn" data-action="restore" data-id={focus.id} title="Move to inbox" aria-label="Move to inbox"><Icon name="archive" /></button>
+            <button type="button" className="icon-btn danger" data-action="destroy" data-id={focus.id} title="Delete forever" aria-label="Delete forever"><Icon name="trash" /></button>
           </>
         ) : (
-          <button type="button" className="icon-btn" data-action="trash" data-id={item.id} title="Delete" aria-label="Delete"><Icon name="trash" /></button>
+          <button type="button" className="icon-btn" data-action="trash" data-id={focus.id} title="Delete" aria-label="Delete"><Icon name="trash" /></button>
         )}
-        <button type="button" className="icon-btn" data-action="unread" data-id={item.id} title="Mark unread" aria-label="Mark unread"><Icon name="envelope" /></button>
+        <button type="button" className="icon-btn" data-action="unread" data-id={focus.id} title="Mark unread" aria-label="Mark unread"><Icon name="envelope" /></button>
         <span className="divider" />
-        <button type="button" className="icon-btn" data-action="reply" data-id={item.id} title="Reply" aria-label="Reply"><Icon name="reply" /></button>
+        <button type="button" className="icon-btn" data-action="reply" data-id={latest.id} title="Reply" aria-label="Reply"><Icon name="reply" /></button>
       </div>
-      <div className="detail-wrap">
-        <h1>{item.subject || "(no subject)"}</h1>
-        {state.profile?.role === "teacher" && state.folder === "all" ? (
+      <div className="detail-wrap thread-wrap">
+        <h1>{subject}</h1>
+        {showOversight ? (
           <div className="oversight-note"><Icon name="layers" />Teacher view: you can review every message in this class.</div>
         ) : null}
-        {item.moderationStatus === "flagged" && (state.profile?.role === "teacher" || item.fromUid === me) ? (
-          <div className="moderation-note"><Icon name="alert" /><span><strong>Flagged for review.</strong> {item.flaggedTerms?.length ? `Detected: ${item.flaggedTerms.slice(0, 4).join(", ")}` : "Potentially inappropriate language detected."}</span></div>
-        ) : null}
-        <div className="message-meta">
-          <Avatar name={item.fromName || "Unknown"} url={api.state.members.find((member) => member.uid === item.fromUid)?.avatarUrl} className={`avatar${item.fromRole === "teacher" ? " teacher" : ""}`} />
-          <span className="meta-copy"><strong>{item.fromName || "Unknown"}</strong><span>{displayEmail(item.fromName || "Unknown")}</span><span>To {to}</span>{cc ? <span>Cc {cc}</span> : null}{bcc ? <span>Bcc {bcc}</span> : null}</span>
-          <span className="meta-date">{formatFullDate(item.createdAt)}</span>
+        <div className="thread-messages">
+          {messages.map((message) => {
+            const cc = (message.ccNames || []).join(", ");
+            const showBcc = (message.fromUid === me || state.profile?.role === "teacher") && Boolean((message.bccNames || []).length);
+            const bcc = showBcc ? (message.bccNames || []).join(", ") : "";
+            return (
+              <article className="thread-message" key={message.id}>
+                <div className="message-meta">
+                  <Avatar name={message.fromName || "Unknown"} url={api.state.members.find((member) => member.uid === message.fromUid)?.avatarUrl} className={`avatar${message.fromRole === "teacher" ? " teacher" : ""}`} />
+                  <span className="meta-copy">
+                    <strong>{message.fromName || "Unknown"}{message.fromUid === me ? " (you)" : ""}</strong>
+                    <span>{displayEmail(message.fromName || "Unknown")}</span>
+                    <span>To {message.toNames.join(", ") || "class"}</span>
+                    {cc ? <span>Cc {cc}</span> : null}
+                    {bcc ? <span>Bcc {bcc}</span> : null}
+                  </span>
+                  <span className="meta-date">{formatFullDate(message.createdAt)}</span>
+                </div>
+                {message.moderationStatus === "flagged" && (state.profile?.role === "teacher" || message.fromUid === me) ? (
+                  <div className="moderation-note"><Icon name="alert" /><span><strong>Flagged for review.</strong> {message.flaggedTerms?.length ? `Detected: ${message.flaggedTerms.slice(0, 4).join(", ")}` : "Potentially inappropriate language detected."}</span></div>
+                ) : null}
+                <div className="message-body"><Linkify value={message.body} /></div>
+                {message.id === focus.id ? <MessageFiles api={api} /> : null}
+                {message.id === focus.id ? <ViewedBy api={api} itemType="message" itemId={message.id} authorId={message.fromUid} /> : null}
+              </article>
+            );
+          })}
         </div>
-        <ViewedBy api={api} itemType="message" itemId={item.id} authorId={item.fromUid} />
-        <div className="message-body"><Linkify value={item.body} /></div>
-        <MessageFiles api={api} />
         <div className="reply-box">
-          <button type="button" className="btn primary" data-action="reply" data-id={item.id}><Icon name="reply" />Reply</button>
+          <button type="button" className="btn primary" data-action="reply" data-id={latest.id}><Icon name="reply" />Reply</button>
         </div>
       </div>
     </>
@@ -282,43 +307,54 @@ function MessageFiles({ api }: { api: AppApi }) {
 function MailItemList({ api }: { api: AppApi }) {
   const { state, derived } = api;
   if (state.loading && !state.messages.length && !state.drafts.length) return <SkeletonList />;
-  const items = derived.currentItems;
-  if (!items.length) {
+  const entries = derived.threads;
+  if (!entries.length) {
     const icon = state.folder === "trash" ? "trash" : state.folder === "sent" ? "send" : state.folder === "drafts" ? "file" : "inbox";
     return <EmptyState icon={icon} title={derived.empty.title} body={derived.empty.body} />;
   }
   const me = state.profile!.uid;
   return (
     <>
-      {items.map((item) => {
-        const selected = item.id === state.openId && item.kind === state.openKind;
-        const unread = item.kind === "message" && item.toUids.includes(me) && !item.readBy.includes(me);
-        const starred = item.kind === "message" && item.starredBy.includes(me);
-        const avatarName = item.kind === "draft" ? "Draft" : item.fromName;
-        const avatarUrl = item.kind === "message" ? state.members.find((member) => member.uid === item.fromUid)?.avatarUrl : null;
-        const lineOne = item.kind === "draft" ? "Draft" : state.folder === "sent" || (state.folder === "all" && item.fromUid === me) ? `To: ${item.toNames.join(", ")}` : item.fromName;
-        const flagged = item.kind === "message" && item.moderationStatus === "flagged";
-        const subject = item.subject || "(no subject)";
-        const createdAt = "createdAt" in item ? item.createdAt : item.updatedAt;
-        return (
-          <div className={`message-row${unread ? " is-unread" : ""}${selected ? " is-open" : ""}`} role="listitem" key={`${item.kind}-${item.id}`}>
-            {item.kind === "draft" ? (
+      {entries.map((entry) => {
+        if (entry.kind === "draft") {
+          const item = entry;
+          const selected = item.id === state.openId && state.openKind === "draft";
+          return (
+            <div className={`message-row${selected ? " is-open" : ""}`} role="listitem" key={`draft-${item.id}`}>
               <span className="star-btn" aria-hidden="true"><Icon name="file" className="icon icon-sm" /></span>
-            ) : (
-              <button type="button" className={`star-btn${starred ? " active" : ""}`} data-action="star" data-id={item.id} aria-label={starred ? "Remove star" : "Star message"}><Icon name="star" className="icon icon-sm" /></button>
-            )}
-            <button type="button" className="row-main" data-action="open" data-kind={item.kind} data-id={item.id} onClick={() => api.actions.selectItem({ id: item.id, kind: item.kind })}>
-              <Avatar name={avatarName} url={avatarUrl} className={`avatar${item.kind === "message" && item.fromRole === "teacher" ? " teacher" : ""}`} label={item.kind === "draft" ? "D" : undefined} />
-              <span className="row-body">
-                <span className="row-top"><strong>{lineOne}</strong><time>{formatDate(toMs(createdAt))}</time></span>
-                <span className="row-subject">
-                  {item.kind === "draft" ? <span className="draft-tag">DRAFT</span> : null}
-                  {flagged ? <span className="flag-tag">FLAGGED</span> : null}
-                  {subject}
+              <button type="button" className="row-main" data-action="open" data-kind="draft" data-id={item.id} onClick={() => api.actions.selectItem({ id: item.id, kind: "draft" })}>
+                <Avatar name="Draft" className="avatar" label="D" />
+                <span className="row-body">
+                  <span className="row-top"><strong>Draft</strong><time>{formatDate(toMs(item.updatedAt))}</time></span>
+                  <span className="row-subject"><span className="draft-tag">DRAFT</span>{item.subject || "(no subject)"}</span>
+                  <span className="row-snippet">{createSnippet(item.body, 92)}</span>
                 </span>
-                <span className="row-snippet">{createSnippet(item.body, 92)}</span>
+              </button>
+            </div>
+          );
+        }
+        const thread = entry;
+        const latest = thread.latest;
+        const selected = thread.id === state.openId && state.openKind === "message";
+        const starred = latest.starredBy.includes(me);
+        const avatarUrl = state.members.find((member) => member.uid === latest.fromUid)?.avatarUrl;
+        const lineOne = state.folder === "sent" || (state.folder === "all" && latest.fromUid === me) ? `To: ${latest.toNames.join(", ")}` : latest.fromName;
+        const flagged = latest.moderationStatus === "flagged";
+        return (
+          <div className={`message-row${thread.unread ? " is-unread" : ""}${selected ? " is-open" : ""}`} role="listitem" key={`thread-${thread.threadId}`}>
+            <button type="button" className={`star-btn${starred ? " active" : ""}`} data-action="star" data-id={latest.id} aria-label={starred ? "Remove star" : "Star message"}><Icon name="star" className="icon icon-sm" /></button>
+            <button type="button" className="row-main" data-action="open" data-kind="message" data-id={latest.id} onClick={() => api.actions.selectItem({ id: latest.id, kind: "message" })}>
+              <Avatar name={latest.fromName} url={avatarUrl} className={`avatar${latest.fromRole === "teacher" ? " teacher" : ""}`} />
+              <span className="row-body">
+                <span className="row-top"><strong>{lineOne}</strong><time>{formatDate(toMs(latest.createdAt))}</time></span>
+                <span className="row-subject">
+                  {flagged ? <span className="flag-tag">FLAGGED</span> : null}
+                  {thread.subject}
+                  {thread.count > 1 ? <span className="thread-count" title={`${thread.count} messages in this conversation`}>{thread.count}</span> : null}
+                </span>
+                <span className="row-snippet">{createSnippet(latest.body, 92)}</span>
               </span>
-              {unread ? <span className="unread-flag" title="New message" aria-label="New message">!</span> : null}
+              {thread.unread ? <span className="unread-flag" title="New message" aria-label="New message">!</span> : null}
             </button>
           </div>
         );

@@ -11,12 +11,15 @@ import {
   adminSection,
   announcementsForList,
   assignmentsForList,
+  conversationThreadIds,
   currentClassmates,
   currentItems,
   emptyCopy,
   flaggedCount,
   mySubmission,
   resolveRecipients,
+  threadCounts,
+  threadSummaries,
   unseenAnnouncementCount,
   unreadCount,
   visibleMessages
@@ -274,7 +277,12 @@ export function useVopaApp() {
     (item: { id: string; kind: "message" | "draft" }) => {
       patch({ openId: item.id, openKind: item.kind, view: "detail" });
       if (item.kind === "message") {
-        markRead(item.id);
+        const current = stateRef.current;
+        const threadIdOf = conversationThreadIds(current.messages);
+        const threadId = threadIdOf[item.id] || item.id;
+        current.messages
+          .filter((message) => (threadIdOf[message.id] || message.id) === threadId)
+          .forEach((message) => markRead(message.id));
         markViewed("message", item.id);
       }
       loadMessageFiles(item.kind === "message" ? item.id : null);
@@ -1503,9 +1511,15 @@ export function useVopaApp() {
     return () => document.body.classList.remove("demo-banner-visible");
   }, [demoMode, state.offline]);
 
+  const threadIdOf = conversationThreadIds(state.messages);
+  const threadCountMap = threadCounts(state.messages, threadIdOf);
+  const currentItemList = currentItems(state);
   const derived = {
-    items: currentItems(state),
-    currentItems: currentItems(state),
+    items: currentItemList,
+    currentItems: currentItemList,
+    threads: threadSummaries(currentItemList, threadIdOf, threadCountMap, state.profile?.uid || ""),
+    threadIdOf,
+    threadCounts: threadCountMap,
     empty: emptyCopy(state),
     unread: unreadCount(state),
     flagged: flaggedCount(state),
