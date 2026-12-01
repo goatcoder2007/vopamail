@@ -166,13 +166,24 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
   if (showSuggestions && isTeacher && ("/all".startsWith(query) || query === "all")) {
     suggestions.push({ label: "/all", value: "All students", title: "Send one message to every student in this section", tone: "all" });
   }
-  const contacts = state.members
+  const candidates = state.members
     .filter((member) => member.uid !== state.profile?.uid)
     .filter((member) => isTeacher || member.role !== "student" || state.settings.studentMessaging !== false)
     .map((member) => ({ member, rank: recipientRank(member, query) }))
     .filter((item) => item.rank >= 0)
-    .sort((a, b) => a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower))
-    .slice(0, 6);
+    .sort((a, b) => {
+      if (!isTeacher) {
+        const teacherDelta = Number(b.member.role === "teacher") - Number(a.member.role === "teacher");
+        if (teacherDelta !== 0) return teacherDelta;
+      }
+      return a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower);
+    });
+  const contacts = candidates.slice(0, 6);
+  if (!isTeacher) {
+    candidates
+      .filter((item) => item.member.role === "teacher" && !contacts.includes(item))
+      .forEach((item) => contacts.push(item));
+  }
   contacts.forEach((item) => suggestions.push({
     label: item.member.name,
     value: item.member.name,
