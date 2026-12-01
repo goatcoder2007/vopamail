@@ -1005,8 +1005,11 @@ function createSupabaseBackend(): BackendService {
         .from("members")
         .update({ avatar_url: input.dataUrl })
         .eq("id", input.uid)
-        .eq("class_code", input.classCode);
+        .select("id");
       if (result.error) throw result.error;
+      if (!result.data || result.data.length === 0) {
+        throw new Error("Your profile photo could not be saved. Try signing out and back in.");
+      }
     },
     async verifySession(profile) {
       const result = await client.auth.getSession();

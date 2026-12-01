@@ -25,7 +25,7 @@ export function AppShell() {
       {!profile ? <AuthScreen api={api} /> : null}
       <div
         id="appShell"
-        className={`app-shell${profile?.role === "teacher" ? " teacher-shell" : ""}`}
+        className={`app-shell${profile?.role === "teacher" ? " teacher-shell" : ""}${api.state.sidebarOpen ? " sidebar-open" : ""}`}
         data-view={api.state.view}
         hidden={!profile}
       >
