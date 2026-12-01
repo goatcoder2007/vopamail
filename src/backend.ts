@@ -1008,7 +1008,7 @@ function createSupabaseBackend(): BackendService {
         .select("id");
       if (result.error) throw result.error;
       if (!result.data || result.data.length === 0) {
-        throw new Error("Your profile photo could not be saved. Try signing out and back in.");
+        throw new Error("Could not sync the photo to your class");
       }
     },
     async verifySession(profile) {

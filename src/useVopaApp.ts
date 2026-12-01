@@ -34,9 +34,11 @@ import {
   MAX_FILE_SIZE,
   normalizeName,
   readSession,
+  readLocalAvatar,
   readTextPreview,
   readSections,
   rememberSection,
+  saveLocalAvatar,
   saveSession,
   scanModeration,
   touchSession,
@@ -683,22 +685,24 @@ export function useVopaApp() {
     async (dataUrl: string | null) => {
       const current = stateRef.current;
       if (!current.profile || !backendRef.current) return;
+      const uid = current.profile.uid;
+      saveLocalAvatar(uid, dataUrl);
+      patch((s) => ({
+        profile: s.profile ? { ...s.profile, avatarUrl: dataUrl } : s.profile,
+        members: s.members.map((member) => member.uid === s.profile?.uid ? { ...member, avatarUrl: dataUrl } : member)
+      }));
+      const next = stateRef.current.profile;
+      if (next) saveSession(next);
+      saveSnapshot(current.profile.uid, current.profile.classCode, snapshotData(stateRef.current));
       try {
         await backendRef.current.updateAvatar({
           classCode: current.profile.classCode,
-          uid: current.profile.uid,
+          uid,
           dataUrl
         });
-        patch((s) => ({
-          profile: s.profile ? { ...s.profile, avatarUrl: dataUrl } : s.profile,
-          members: s.members.map((member) => member.uid === s.profile?.uid ? { ...member, avatarUrl: dataUrl } : member)
-        }));
-        const next = stateRef.current.profile;
-        if (next) saveSession(next);
-        saveSnapshot(current.profile.uid, current.profile.classCode, snapshotData(stateRef.current));
         showToast(dataUrl ? "Profile photo updated" : "Profile photo removed");
       } catch (error) {
-        showToast(friendlyError(error), "error");
+        showToast(`${friendlyError(error)} Saved on this device only.`, "error");
       }
     },
     [patch, showToast]
@@ -1233,7 +1237,10 @@ export function useVopaApp() {
       if (!backendRef.current) return "The mail service is not ready. Please reload.";
       if (typeof navigator !== "undefined" && !navigator.onLine) return "You're offline. Connect to the internet to sign in.";
       try {
-        const profile = await backendRef.current.signIn(input);
+        const signedIn = await backendRef.current.signIn(input);
+        if (signedIn.avatarUrl) saveLocalAvatar(signedIn.uid, signedIn.avatarUrl);
+        const cached = signedIn.avatarUrl ? null : readLocalAvatar(signedIn.uid);
+        const profile = cached ? { ...signedIn, avatarUrl: cached } : signedIn;
         patch({ profile, offline: false, offlineSavedAt: null });
         saveSession(profile);
         patch({ folder: "inbox", view: "list" });
@@ -1426,13 +1433,16 @@ export function useVopaApp() {
       showToast(friendlyError(error), "error");
       backendRef.current = createBackend(true);
     }
-    const saved = readSession();
+    const stored = readSession();
+    const localAvatar = stored ? readLocalAvatar(stored.uid) : null;
+    const saved = stored && !stored.avatarUrl && localAvatar ? { ...stored, avatarUrl: localAvatar } : stored;
     if (!saved) {
       showAuth();
       return () => {
         cancelled = true;
       };
     }
+    if (localAvatar && saved.avatarUrl === localAvatar) saveSession(saved);
     backendRef.current
       ?.verifySession(saved)
       .then((valid) => {

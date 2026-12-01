@@ -5,6 +5,24 @@ export const SESSION_KEY = "classroomMail.session.v1";
 export const SESSION_IDLE_MS = 45 * 60 * 1000;
 export const SESSION_TOUCH_MS = 5 * 60 * 1000;
 export const SECTIONS_KEY = "classroomMail.sections.v1";
+const AVATAR_KEY_PREFIX = "classroomMail.avatar.v1.";
+
+export function saveLocalAvatar(uid: string, dataUrl: string | null) {
+  try {
+    if (dataUrl) localStorage.setItem(AVATAR_KEY_PREFIX + uid, dataUrl);
+    else localStorage.removeItem(AVATAR_KEY_PREFIX + uid);
+  } catch {
+    // ignore quota / privacy errors
+  }
+}
+
+export function readLocalAvatar(uid: string): string | null {
+  try {
+    return localStorage.getItem(AVATAR_KEY_PREFIX + uid) || null;
+  } catch {
+    return null;
+  }
+}
 
 interface StoredSession {
   profile: Profile;

@@ -271,7 +271,6 @@ export function currentClassmates(state: AppState) {
   const query = state.query.trim().toLowerCase();
   return state.members
     .filter((member) => member.role === "student" && (isTeacher || member.uid !== state.profile?.uid))
-    .filter((_member) => isTeacher || state.settings.studentMessaging !== false)
     .filter((member) => !query || member.nameLower.includes(query) || displayEmail(member.name).includes(query))
     .sort((a, b) => a.nameLower.localeCompare(b.nameLower));
 }

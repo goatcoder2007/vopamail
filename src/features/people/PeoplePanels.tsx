@@ -29,6 +29,7 @@ export function ClassmatesList({ api }: { api: AppApi }) {
 export function ClassmateDetail({ api }: { api: AppApi }) {
   const student = api.derived.classmates.find((item) => item.uid === api.state.selectedClassmateId);
   if (!student) return <EmptyState icon="users" title="Choose a classmate" body="Select someone from the list to see their details." detail />;
+  const canEmail = api.state.profile?.role === "teacher" || api.state.settings.studentMessaging !== false;
   return (
     <>
       <div className="detail-toolbar"><span className="toolbar-title">Classmate</span></div>
@@ -38,7 +39,11 @@ export function ClassmateDetail({ api }: { api: AppApi }) {
           <h1>{student.name}</h1>
           <p className="classmate-email">{displayEmail(student.name)}</p>
           <p className="classmate-meta">{api.state.profile?.classCode} • student</p>
-          <button className="btn primary" type="button" data-action="email-classmate" data-name={student.name}>Email {student.name.split(" ")[0]}</button>
+          {canEmail ? (
+            <button className="btn primary" type="button" data-action="email-classmate" data-name={student.name}>Email {student.name.split(" ")[0]}</button>
+          ) : (
+            <p className="classmate-note">Your teacher has turned off student-to-student email. You can still email your teacher.</p>
+          )}
         </div>
       </div>
     </>
