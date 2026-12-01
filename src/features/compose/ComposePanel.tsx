@@ -168,7 +168,7 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
   };
 
   const suggestions: RecipientSuggestion[] = [];
-  const showSuggestions = focused || query.length > 0;
+  const showSuggestions = focused && query.length >= 2;
   if (showSuggestions && isTeacher && "email all students".startsWith(query)) {
     suggestions.push({
       label: "Email all students (" + state.members.filter((member) => member.role === "student").length + ")",
