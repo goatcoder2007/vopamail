@@ -55,7 +55,7 @@ begin
 
   if not found
     or v_class_code <> new.class_code
-    or v_to_ids <> new.to_ids
+    or not (v_to_ids @> new.to_ids and v_to_ids <@ new.to_ids)
     or new.from_id <> auth.uid() then
     raise exception 'Invalid message attachment';
   end if;

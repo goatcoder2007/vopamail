@@ -69,20 +69,22 @@ export function ComposePanel({ api }: { api: AppApi }) {
         <RecipientRow api={api} id="composeTo" suggestionsId="recipientSuggestions" label="To" field="to" value={compose.to} placeholder={isTeacher ? "Name, or /all to email all students" : "Classmate name"} />
         <RecipientRow api={api} id="composeCc" suggestionsId="ccSuggestions" label="Cc" field="cc" value={compose.cc} placeholder="Classmate name" />
         <RecipientRow api={api} id="composeBcc" suggestionsId="bccSuggestions" label="Bcc" field="bcc" value={compose.bcc} placeholder="Classmate name" />
-        <label className="convo-toggle" htmlFor="composeGroupToggle">
-          <input
-            id="composeGroupToggle"
-            type="checkbox"
-            className="convo-toggle-input"
-            checked={compose.group}
-            onChange={(event) => api.actions.updateCompose({ group: event.target.checked })}
-          />
-          <span className="convo-toggle-switch" aria-hidden="true" />
-          <span className="convo-toggle-copy">
-            <strong>Group conversation</strong>
-            <small>Everyone can reply and see all replies, like a forum.</small>
-          </span>
-        </label>
+        {isTeacher ? (
+          <label className="convo-toggle" htmlFor="composeGroupToggle">
+            <input
+              id="composeGroupToggle"
+              type="checkbox"
+              className="convo-toggle-input"
+              checked={compose.group}
+              onChange={(event) => api.actions.updateCompose({ group: event.target.checked })}
+            />
+            <span className="convo-toggle-switch" aria-hidden="true" />
+            <span className="convo-toggle-copy">
+              <strong>Group conversation</strong>
+              <small>Everyone can reply and see all replies, like a forum.</small>
+            </span>
+          </label>
+        ) : null}
         <div className="compose-field">
           <label htmlFor="composeSubject">Subject</label>
           <input id="composeSubject" type="text" placeholder="What is this about?" value={compose.subject} onChange={(event) => api.actions.updateCompose({ subject: event.target.value })} />

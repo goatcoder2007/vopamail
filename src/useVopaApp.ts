@@ -891,7 +891,7 @@ export function useVopaApp() {
       bccNames,
       subject: draft.subject.trim() || "(no subject)",
       body,
-      isGroup: Boolean(draft.group),
+      isGroup: current.profile.role === "teacher" && Boolean(draft.group),
       readBy: [current.profile.uid],
       starredBy: [],
       deletedBy: [],
@@ -907,6 +907,7 @@ export function useVopaApp() {
     sendInFlightRef.current = true;
     patchCompose({ saving: true, error: "" });
     let attachmentWarning = false;
+    let attachmentError = "";
     try {
       const created = await backend.createMessage(current.profile.classCode, outgoing);
       if (moderation.flagged && backend.createModerationAlert) {
@@ -925,22 +926,28 @@ export function useVopaApp() {
           .catch(() => {});
       }
       if (draft.attachments.length) {
-        const rows = draft.attachments.map((file) => ({
-          message_id: created.id,
-          class_code: current.profile!.classCode,
-          from_id: current.profile!.uid,
-          to_ids: allRecipients.map((member) => member.uid),
-          file_name: file.name,
-          storage_path: file.path,
-          size_bytes: file.size,
-          mime_type: file.type,
-          thumb: demoMode ? file.thumb || null : undefined,
-          preview: demoMode ? file.preview || null : undefined
-        }));
+        const rows = draft.attachments.map((file) => {
+          const row: MessageFileRow = {
+            message_id: created.id,
+            class_code: current.profile!.classCode,
+            from_id: current.profile!.uid,
+            to_ids: created.toUids,
+            file_name: file.name,
+            storage_path: file.path,
+            size_bytes: file.size,
+            mime_type: file.type
+          };
+          if (demoMode) {
+            row.thumb = file.thumb || null;
+            row.preview = file.preview || null;
+          }
+          return row;
+        });
         try {
           await backend.createMessageFiles(current.profile.classCode, rows);
         } catch (error) {
           attachmentWarning = true;
+          attachmentError = friendlyError(error);
           console.error("Could not attach files to the sent message", error);
         }
       }
@@ -956,7 +963,9 @@ export function useVopaApp() {
       patch({ folder: "sent", filter: "all", openId: null, openKind: null, view: "list" });
       await loadAll();
       showToast(
-        attachmentWarning ? "Message sent, but the attachments could not be added." : "Message sent",
+        attachmentWarning
+          ? "Message sent, but the attachment failed" + (attachmentError ? ": " + attachmentError : ".")
+          : "Message sent",
         attachmentWarning ? "error" : "success"
       );
     } catch (error) {
@@ -1631,7 +1640,8 @@ export function useVopaApp() {
       discardCompose,
       saveDraft,
       sendMessage,
-      updateCompose: (partial: Partial<ComposeState>) => patchCompose(partial),
+      updateCompose: (partial: Partial<ComposeState>) =>
+        patchCompose(stateRef.current.profile?.role === "teacher" ? partial : { ...partial, group: false }),
       updateAvatar,
       addAttachments,
       removeAttachment,
