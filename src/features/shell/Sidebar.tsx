@@ -161,13 +161,13 @@ export function Sidebar({ api }: { api: AppApi }) {
         </nav>
 
         <div id="teacherBlock" className="contacts-block" hidden={isTeacher}>
-          <h2><Icon name="star" /> ME</h2>
+          <h2><Icon name="users" /> {teachers.length > 1 ? "Assigned teachers" : "Assigned teacher"}</h2>
           <div id="teacherList" className="contacts-list" onClick={handleClick}>
             {teachers.length ? teachers.map((teacher) => (
               <button type="button" className="contact" data-action="contact" data-name={teacher.name} key={teacher.uid}>
                 <Avatar name={teacher.name} url={teacher.avatarUrl} className={`avatar${teacher.role === "teacher" ? " teacher" : ""}`} />
                 <span className="contact-copy"><span className="contact-name">{teacher.name}</span><span className="contact-email">{displayEmail(teacher.name)}</span></span>
-                <span className="contact-role">{teacher.role}</span>
+                <span className="contact-role">Teacher</span>
               </button>
             )) : <p className="contacts-empty">No teacher yet.</p>}
           </div>
