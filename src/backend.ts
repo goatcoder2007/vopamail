@@ -699,6 +699,7 @@ function mapMessage(row: any): Message {
     ccNames: row.cc_names || [],
     bccUids: [],
     bccNames: [],
+    isGroup: Boolean(row.is_group),
     subject: row.subject || "",
     body: row.body || "",
     readBy: row.read_by || [],
@@ -1192,26 +1193,28 @@ function createSupabaseBackend(): BackendService {
       return view;
     },
     async createMessage(classCode, message) {
+      const payload: Record<string, unknown> = {
+        class_code: classCode,
+        from_id: message.fromUid,
+        from_name: message.fromName,
+        from_role: message.fromRole,
+        to_ids: message.toUids,
+        to_names: message.toNames,
+        cc_ids: message.ccUids || [],
+        cc_names: message.ccNames || [],
+        subject: message.subject,
+        body: message.body,
+        read_by: message.readBy,
+        starred_by: message.starredBy,
+        deleted_by: message.deletedBy,
+        moderation_status: message.moderationStatus || "clean",
+        flagged_terms: message.flaggedTerms || [],
+        flagged_at: message.flaggedAt ? new Date(message.flaggedAt).toISOString() : null
+      };
+      if (message.isGroup) payload.is_group = true;
       const result = await client
         .from("messages")
-        .insert({
-          class_code: classCode,
-          from_id: message.fromUid,
-          from_name: message.fromName,
-          from_role: message.fromRole,
-          to_ids: message.toUids,
-          to_names: message.toNames,
-          cc_ids: message.ccUids || [],
-          cc_names: message.ccNames || [],
-          subject: message.subject,
-          body: message.body,
-          read_by: message.readBy,
-          starred_by: message.starredBy,
-          deleted_by: message.deletedBy,
-          moderation_status: message.moderationStatus || "clean",
-          flagged_terms: message.flaggedTerms || [],
-          flagged_at: message.flaggedAt ? new Date(message.flaggedAt).toISOString() : null
-        })
+        .insert(payload)
         .select()
         .single();
       if (result.error) throw result.error;

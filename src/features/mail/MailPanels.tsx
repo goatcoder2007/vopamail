@@ -165,6 +165,7 @@ function ThreadDetail({ api, messages }: { api: AppApi; messages: Message[] }) {
   const inTrash = focus.deletedBy.includes(me);
   const starred = focus.starredBy.includes(me);
   const subject = stripSubjectPrefix(messages[0].subject) || "(no subject)";
+  const isGroupThread = messages.some((message) => Boolean(message.isGroup));
   const showOversight = state.profile?.role === "teacher" && state.folder === "all";
   return (
     <>
@@ -183,10 +184,13 @@ function ThreadDetail({ api, messages }: { api: AppApi; messages: Message[] }) {
         )}
         <button type="button" className="icon-btn" data-action="unread" data-id={focus.id} title="Mark unread" aria-label="Mark unread"><Icon name="envelope" /></button>
         <span className="divider" />
-        <button type="button" className="icon-btn" data-action="reply" data-id={latest.id} title="Reply" aria-label="Reply"><Icon name="reply" /></button>
+        <button type="button" className="icon-btn" data-action="reply" data-id={latest.id} title={isGroupThread ? "Reply to everyone" : "Reply"} aria-label={isGroupThread ? "Reply to everyone" : "Reply"}><Icon name="reply" /></button>
       </div>
       <div className="detail-wrap thread-wrap">
         <h1>{subject}</h1>
+        {isGroupThread ? (
+          <div className="convo-badge"><Icon name="users" />Group conversation — everyone can reply and see all replies.</div>
+        ) : null}
         {showOversight ? (
           <div className="oversight-note"><Icon name="layers" />Teacher view: you can review every message in this class.</div>
         ) : null}
@@ -219,7 +223,7 @@ function ThreadDetail({ api, messages }: { api: AppApi; messages: Message[] }) {
           })}
         </div>
         <div className="reply-box">
-          <button type="button" className="btn primary" data-action="reply" data-id={latest.id}><Icon name="reply" />Reply</button>
+          <button type="button" className="btn primary" data-action="reply" data-id={latest.id}><Icon name="reply" />{isGroupThread ? "Reply to everyone" : "Reply"}</button>
         </div>
       </div>
     </>
@@ -348,6 +352,7 @@ function MailItemList({ api }: { api: AppApi }) {
               <span className="row-body">
                 <span className="row-top"><strong>{lineOne}</strong><time>{formatDate(toMs(latest.createdAt))}</time></span>
                 <span className="row-subject">
+                  {thread.messages.some((message) => Boolean(message.isGroup)) ? <span className="convo-tag">GROUP</span> : null}
                   {flagged ? <span className="flag-tag">FLAGGED</span> : null}
                   {thread.subject}
                   {thread.count > 1 ? <span className="thread-count" title={`${thread.count} messages in this conversation`}>{thread.count}</span> : null}

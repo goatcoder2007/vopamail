@@ -70,6 +70,7 @@ export interface ComposeState {
   subject: string;
   body: string;
   attachments: FileRef[];
+  group: boolean;
   error: string;
 }
 
@@ -142,6 +143,7 @@ const initialCompose: ComposeState = {
   subject: "",
   body: "",
   attachments: [],
+  group: false,
   error: ""
 };
 
@@ -305,6 +307,7 @@ export function useVopaApp() {
         subject: options.subject || "",
         body: options.body || "",
         attachments: (options.attachments || []).map((file) => ({ ...file })),
+        group: Boolean(options.group),
         error: ""
       });
       closeSidebar();
@@ -598,15 +601,39 @@ export function useVopaApp() {
   const replyTo = useCallback(
     (id: string) => {
       const message = findMessage(id);
-      if (!message || !stateRef.current.profile) return;
-      const me = stateRef.current.profile.uid;
-      const myName = stateRef.current.profile.name;
+      const current = stateRef.current;
+      const profile = current.profile;
+      if (!message || !profile) return;
+      const me = profile.uid;
+      const myName = profile.name;
+      const subject = /^re:/i.test(message.subject) ? message.subject : "Re: " + (message.subject || "your message");
+      const threadMap = conversationThreadIds(current.messages);
+      const threadId = threadMap[message.id] || message.id;
+      const thread = current.messages.filter((item) => (threadMap[item.id] || item.id) === threadId);
+      const isGroup = Boolean(message.isGroup) || thread.some((item) => Boolean(item.isGroup));
+      if (isGroup) {
+        const uids = new Set<string>();
+        thread.forEach((item) => {
+          uids.add(item.fromUid);
+          item.toUids.forEach((uid) => uids.add(uid));
+          item.ccUids.forEach((uid) => uids.add(uid));
+        });
+        uids.delete(me);
+        const names = new Map(current.members.map((member) => [member.uid, member.name]));
+        const to = [...uids]
+          .map((uid) => names.get(uid))
+          .filter((name): name is string => Boolean(name))
+          .join(", ");
+        if (to) {
+          openCompose({ to, cc: "", subject, body: "", group: true });
+          return;
+        }
+      }
       const original = message.fromUid === me
         ? [...(message.toNames || []), ...(message.ccNames || [])]
         : [message.fromName, ...(message.ccNames || [])];
       const recipient = original.find((name) => name !== myName) || "";
       const cc = original.filter((name) => name !== recipient && name !== myName).join(", ");
-      const subject = /^re:/i.test(message.subject) ? message.subject : "Re: " + (message.subject || "your message");
       openCompose({
         to: recipient,
         cc,
@@ -702,7 +729,14 @@ export function useVopaApp() {
         });
         showToast(dataUrl ? "Profile photo updated" : "Profile photo removed");
       } catch (error) {
-        showToast(`${friendlyError(error)} Saved on this device only.`, "error");
+        const err = error as { code?: string; message?: string } | null;
+        const blocked = err?.code === "42501" || /permission denied|row-level security/i.test(err?.message || "");
+        showToast(
+          blocked
+            ? "Saved on this device. Your teacher needs to run supabase/profile-avatars.sql to sync photos to the class."
+            : `${friendlyError(error)} Saved on this device only.`,
+          "error"
+        );
       }
     },
     [patch, showToast]
@@ -855,6 +889,7 @@ export function useVopaApp() {
         bccNames,
         subject: draft.subject.trim() || "(no subject)",
         body,
+        isGroup: Boolean(draft.group),
         readBy: [current.profile.uid],
         starredBy: [],
         deletedBy: [],

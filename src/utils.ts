@@ -197,6 +197,9 @@ export function friendlyError(error: unknown) {
   if (code === "42501" || /permission denied|row-level security/i.test(message)) {
     return "The class mailbox is not set up yet. Ask your teacher to run the Supabase setup SQL.";
   }
+  if (/is_group/i.test(message)) {
+    return "Group conversations need a database update. Run supabase/group-threads.sql, then try again.";
+  }
   if (code === "23505" || /duplicate key|already exists/i.test(message)) {
     return "That exact name is already used in this class. Try the name on your teacher's roster.";
   }

@@ -44,6 +44,7 @@ export interface Message {
   ccNames: string[];
   bccUids: string[];
   bccNames: string[];
+  isGroup?: boolean;
   subject: string;
   body: string;
   readBy: string[];

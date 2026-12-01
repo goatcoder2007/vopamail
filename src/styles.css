@@ -1508,7 +1508,8 @@ body.demo-banner-visible .app-shell {
 }
 
 .draft-tag,
-.flag-tag {
+.flag-tag,
+.convo-tag {
   padding: 1px 6px;
   border-radius: 5px;
   font-size: 0.625rem;
@@ -1524,6 +1525,12 @@ body.demo-banner-visible .app-shell {
 .flag-tag {
   background: #fff0ee;
   color: #b42318;
+}
+
+.convo-tag {
+  margin-right: 4px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
 }
 
 .empty-state {
@@ -1722,6 +1729,24 @@ body.demo-banner-visible .app-shell {
   font-size: 0.6875rem;
   font-weight: 800;
   vertical-align: middle;
+}
+
+.convo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.convo-badge .icon {
+  width: 15px;
+  height: 15px;
 }
 
 .thread-wrap .thread-messages {
@@ -2047,6 +2072,84 @@ body.demo-banner-visible .app-shell {
 
 .compose-panel.minimized .compose-form {
   display: none;
+}
+
+.convo-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 10px 0 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.convo-toggle:hover {
+  border-color: var(--brand);
+}
+
+.convo-toggle-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.convo-toggle-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #c4ccdd;
+  transition: background 180ms ease;
+}
+
+.convo-toggle-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.convo-toggle-input:checked + .convo-toggle-switch {
+  background: var(--brand);
+}
+
+.convo-toggle-input:checked + .convo-toggle-switch::after {
+  transform: translateX(16px);
+}
+
+.convo-toggle-input:focus-visible + .convo-toggle-switch {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.convo-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.convo-toggle-copy strong {
+  font-size: 0.8125rem;
+  color: var(--ink);
+}
+
+.convo-toggle-copy small {
+  font-size: 0.6875rem;
+  color: var(--ink-3);
 }
 
 .compose-field {
