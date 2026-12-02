@@ -855,9 +855,13 @@ function createSupabaseBackend(): BackendService {
   }
 
   async function getMembers(classCode: string) {
-    const result = await client.from("members").select("*").eq("class_code", classCode);
-    if (result.error) throw result.error;
-    return ((result.data || []) as any[]).map(mapMember);
+    const result = await client.rpc("section_members", { code: classCode });
+    if (!result.error) {
+      return ((result.data || []) as any[]).map(mapMember);
+    }
+    const fallback = await client.from("members").select("*").eq("class_code", classCode);
+    if (fallback.error) throw fallback.error;
+    return ((fallback.data || []) as any[]).map(mapMember);
   }
 
   async function getMessages(classCode: string, viewer?: { uid: string; role: Role } | null) {

@@ -170,7 +170,7 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
   };
 
   const suggestions: RecipientSuggestion[] = [];
-  const showSuggestions = focused && query.length >= 2;
+  const showSuggestions = focused && (isTeacher ? query.length >= 2 : true);
   if (showSuggestions && isTeacher && "email all students".startsWith(query)) {
     suggestions.push({
       label: "Email all students (" + state.members.filter((member) => member.role === "student").length + ")",
@@ -182,24 +182,22 @@ function RecipientRow({ api, id, suggestionsId, label, field, value, placeholder
   if (showSuggestions && isTeacher && ("/all".startsWith(query) || query === "all")) {
     suggestions.push({ label: "/all", value: "All students", title: "Send one message to every student in this section", tone: "all" });
   }
-  const candidates = state.members
+  const visibleMembers = state.members
     .filter((member) => member.uid !== state.profile?.uid)
-    .filter((member) => isTeacher || member.role !== "student" || state.settings.studentMessaging !== false)
-    .map((member) => ({ member, rank: recipientRank(member, query) }))
-    .filter((item) => item.rank >= 0)
-    .sort((a, b) => {
-      if (!isTeacher) {
-        const teacherDelta = Number(b.member.role === "teacher") - Number(a.member.role === "teacher");
-        if (teacherDelta !== 0) return teacherDelta;
-      }
-      return a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower);
-    });
-  const contacts = candidates.slice(0, 6);
-  if (!isTeacher) {
-    candidates
-      .filter((item) => item.member.role === "teacher" && !contacts.includes(item))
-      .forEach((item) => contacts.push(item));
-  }
+    .filter((member) => isTeacher || member.role !== "student" || state.settings.studentMessaging !== false);
+  const teacherEntries = isTeacher
+    ? []
+    : visibleMembers
+        .filter((member) => member.role === "teacher")
+        .map((member) => ({ member, rank: recipientRank(member, query) }));
+  const contacts = [
+    ...teacherEntries,
+    ...visibleMembers
+      .filter((member) => isTeacher || member.role !== "teacher")
+      .map((member) => ({ member, rank: recipientRank(member, query) }))
+      .filter((item) => item.rank >= 0)
+      .sort((a, b) => a.rank - b.rank || a.member.nameLower.localeCompare(b.member.nameLower))
+  ].slice(0, 8);
   contacts.forEach((item) => suggestions.push({
     label: item.member.name,
     value: item.member.name,

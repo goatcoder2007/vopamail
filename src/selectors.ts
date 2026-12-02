@@ -291,7 +291,11 @@ export function resolveRecipients(state: AppState, text: string, field = "To"): 
       students.forEach(add);
       return;
     }
-    const member = state.members.find((item) => item.nameLower === key);
+    const member = state.members.find((item) => {
+      if (item.nameLower === key) return true;
+      const email = normalizeName(displayEmail(item.name));
+      return email === key || email.split("@")[0] === key;
+    });
     if (!member) throw new Error('No one named "' + part + '" is in this class. Choose a name from the suggestions.');
     if (
       state.profile?.role === "student" &&

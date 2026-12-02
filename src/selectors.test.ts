@@ -157,6 +157,16 @@ describe("selectors", () => {
     expect(() => resolveRecipients(blocked, "Teacher")).toThrow();
   });
 
+  it("resolves recipients typed as a class email address", () => {
+    const state = makeState();
+    expect(resolveRecipients(state, "teacher@vopamail.com").map((member) => member.uid)).toEqual([
+      teacher.uid
+    ]);
+    expect(resolveRecipients(state, "jordanlee@vopamail.com").map((member) => member.uid)).toEqual([
+      "jordan"
+    ]);
+  });
+
   it("hides bcc details from recipients but keeps them for the sender and teacher", () => {
     const message = makeMessage({
       fromUid: teacher.uid,
